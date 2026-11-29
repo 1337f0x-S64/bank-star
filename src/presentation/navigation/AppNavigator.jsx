@@ -11,6 +11,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import BiometricGateScreen from '../screens/BiometricGateScreen';
 import DashboardScreen from '../screens/DashboardScreen';
 import ExpenseHistoryScreen from '../screens/ExpenseHistoryScreen';
+import AddEditExpenseScreen from '../screens/AddEditExpenseScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 import ConverterScreen from '../screens/ConverterScreen';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -66,6 +67,14 @@ export default function AppNavigator() {
           component={ExpenseHistoryScreen}
           options={{
             title: 'Expense History',
+          }}
+        />
+        <Stack.Screen
+          name="AddEditExpense"
+          component={AddEditExpenseScreen}
+          options={{
+            title: 'Add Expense',
+            presentation: 'modal',
           }}
         />
         <Stack.Screen
