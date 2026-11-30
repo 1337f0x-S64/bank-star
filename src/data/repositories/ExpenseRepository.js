@@ -40,6 +40,40 @@ export function mapRowToExpense(row) {
   });
 }
 
+const changeListeners = new Set();
+
+/**
+ * Registers a listener invoked whenever an expense is created, updated, or deleted.
+ * Returns an unsubscribe cleanup function.
+ *
+ * @param {(event: { type: 'create'|'update'|'delete', id: string|number }) => void} listener
+ * @returns {() => void} Unsubscribe function
+ */
+export function subscribe(listener) {
+  if (typeof listener !== 'function') {
+    throw new Error('Subscription listener must be a function.');
+  }
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+}
+
+/**
+ * Notifies all registered listeners of a committed expense write.
+ *
+ * @param {{ type: 'create'|'update'|'delete', id: string|number }} event
+ */
+function notifyChange(event) {
+  for (const listener of changeListeners) {
+    try {
+      listener(event);
+    } catch {
+      // Isolate listener errors from repository write path
+    }
+  }
+}
+
 /**
  * Resolves the database instance to use (injected or singleton).
  *
@@ -117,7 +151,7 @@ export async function create(expense, db = null) {
     );
   });
 
-  return createExpense({
+  const created = createExpense({
     id,
     amount_minor: expense.amount_minor,
     currency_code: expense.currency_code,
@@ -127,6 +161,9 @@ export async function create(expense, db = null) {
     created_at: createdAt,
     updated_at: updatedAt,
   });
+
+  notifyChange({ type: 'create', id });
+  return created;
 }
 
 /**
@@ -255,12 +292,15 @@ export async function update(expense, db = null) {
     );
   });
 
-  return createExpense({
+  const updated = createExpense({
     ...expense,
     description,
     category_id: categoryId,
     updated_at: updatedAt,
   });
+
+  notifyChange({ type: 'update', id: expense.id });
+  return updated;
 }
 
 /**
@@ -278,7 +318,7 @@ export async function deleteExpense(id, db = null) {
 
   const database = resolveDb(db);
 
-  return await withTransaction(database, async () => {
+  const deleted = await withTransaction(database, async () => {
     const existing = await database.getFirstAsync(
       'SELECT id FROM expenses WHERE id = ?;',
       [id]
@@ -290,6 +330,9 @@ export async function deleteExpense(id, db = null) {
     await database.runAsync('DELETE FROM expenses WHERE id = ?;', [id]);
     return true;
   });
+
+  notifyChange({ type: 'delete', id });
+  return deleted;
 }
 
 /**
@@ -326,6 +369,10 @@ export class ExpenseRepository {
   async delete(id) {
     return deleteExpense(id, this.db);
   }
+
+  subscribe(listener) {
+    return subscribe(listener);
+  }
 }
 
 export default {
@@ -335,6 +382,7 @@ export default {
   getByDateRange,
   update,
   delete: deleteExpense,
+  subscribe,
   withTransaction,
   mapRowToExpense,
   ExpenseRepository,
