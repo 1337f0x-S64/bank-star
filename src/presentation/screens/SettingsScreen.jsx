@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import ScreenStateWrapper from '../components/ScreenStateWrapper';
+import { useOptionalAppLifecycle } from '../context/AppLifecycleContext';
 import { VIEW_STATES } from '../../domain/models/schemas';
 
 /**
@@ -23,7 +24,20 @@ import { VIEW_STATES } from '../../domain/models/schemas';
  */
 export default function SettingsScreen({ navigation }) {
   const [screenState, setScreenState] = useState(VIEW_STATES.SUCCESS);
-  const [biometricsEnabled, setBiometricsEnabled] = useState(true);
+  const [localBiometricsEnabled, setLocalBiometricsEnabled] = useState(true);
+  const lifecycle = useOptionalAppLifecycle();
+
+  const biometricsEnabled = lifecycle
+    ? lifecycle.biometricLockEnabled
+    : localBiometricsEnabled;
+
+  const handleToggleBiometrics = (nextValue) => {
+    if (lifecycle && typeof lifecycle.setBiometricLockEnabled === 'function') {
+      lifecycle.setBiometricLockEnabled(nextValue);
+    } else {
+      setLocalBiometricsEnabled(nextValue);
+    }
+  };
 
   return (
     <ScreenStateWrapper
@@ -58,9 +72,11 @@ export default function SettingsScreen({ navigation }) {
             </View>
             <Switch
               value={biometricsEnabled}
-              onValueChange={setBiometricsEnabled}
+              onValueChange={handleToggleBiometrics}
               trackColor={{ false: '#334155', true: '#0A84FF' }}
               thumbColor={biometricsEnabled ? '#FFFFFF' : '#94A3B8'}
+              testID="biometric-lock-switch"
+              accessibilityLabel="Toggle Biometric Unlock"
             />
           </View>
 

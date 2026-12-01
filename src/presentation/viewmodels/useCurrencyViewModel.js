@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import defaultCurrencyService from '../../domain/services/CurrencyService';
 import { toMinorUnits, toMajorUnits } from '../../domain/calculations/MoneyMath';
 import { CURRENCIES, VIEW_STATES, MAX_AMOUNT_MINOR } from '../../domain/models/schemas';
+import { useOptionalAppLifecycle } from '../context/AppLifecycleContext';
 
 export const DIRECTIONS = Object.freeze({
   USD_TO_NIO: 'USD_TO_NIO',
@@ -120,6 +121,10 @@ export function useCurrencyViewModel({
   const [saveStatusMessage, setSaveStatusMessage] = useState(null);
 
   const isMountedRef = useRef(true);
+  const lifecycle = useOptionalAppLifecycle();
+  const resumeCount = lifecycle?.resumeCount ?? 0;
+  const lastResumeCountRef = useRef(resumeCount);
+
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -164,6 +169,18 @@ export function useCurrencyViewModel({
       }
     });
   }, [refresh]);
+
+  useEffect(() => {
+    if (resumeCount <= lastResumeCountRef.current) {
+      return;
+    }
+    lastResumeCountRef.current = resumeCount;
+    Promise.resolve().then(() => {
+      if (isMountedRef.current) {
+        refresh();
+      }
+    });
+  }, [resumeCount, refresh]);
 
   const setInputAmount = useCallback((value) => {
     setInputAmountState(value);

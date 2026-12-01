@@ -8,6 +8,7 @@ import {
   closeDatabase,
 } from './src/data/database/SqlCipherClient';
 import { VIEW_STATES } from './src/domain/models/schemas';
+import { AppLifecycleProvider } from './src/presentation/context/AppLifecycleContext';
 import AppNavigator from './src/presentation/navigation/AppNavigator';
 
 export default function App() {
@@ -76,7 +77,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <AppNavigator />
+      <AppLifecycleProvider>
+        <AppNavigator />
+      </AppLifecycleProvider>
     </SafeAreaProvider>
   );
 }

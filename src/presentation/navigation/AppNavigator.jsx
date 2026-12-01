@@ -1,21 +1,25 @@
 /**
  * @file AppNavigator.jsx
  * @description Root navigation container and hierarchy for BankStar PFM,
- *              enforcing biometric gating on launch and foreground resume.
- * @standards SRS Alignment: FR-23, FR-24, FR-34, Section 4.1, Section 4.2, Section 7.1
+ *              enforcing biometric gating on launch and foreground resume via AppLifecycleProvider.
+ * @standards SRS Alignment: FR-23, FR-29, FR-34, NFR-08, TC-10, Section 4.1, Section 4.2, Section 7.1
  * @constitutional-mandates
- *   1. Lifecycle Disposal: AppState subscription is cleanly removed in useEffect cleanup.
+ *   1. Single Root Listener: Consumes AppLifecycleProvider (mounting one if standalone) with zero duplicate listeners.
  *   2. Root Authentication Gate: BiometricGate renders as a non-dismissible fullScreenModal on launch and foreground resume.
  */
 
 import React, { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
 import {
   NavigationContainer,
   useNavigationContainerRef,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
+import {
+  AppLifecycleProvider,
+  useAppLifecycle,
+  useOptionalAppLifecycle,
+} from '../context/AppLifecycleContext';
 import BiometricGateScreen from '../screens/BiometricGateScreen';
 import DashboardScreen from '../screens/DashboardScreen';
 import ExpenseHistoryScreen from '../screens/ExpenseHistoryScreen';
@@ -42,38 +46,26 @@ const screenOptions = {
   },
 };
 
-/**
- * Main application navigation component.
- *
- * @returns {React.ReactElement}
- */
-export default function AppNavigator() {
+function AppNavigatorContent() {
   const navigationRef = useNavigationContainerRef();
-  const appStateRef = useRef(AppState.currentState);
+  const { resumeCount, isSessionLocked, biometricLockEnabled } = useAppLifecycle();
+  const lastHandledResumeRef = useRef(resumeCount);
 
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (nextAppState) => {
-      const previousState = appStateRef.current;
-      appStateRef.current = nextAppState;
+    if (resumeCount <= lastHandledResumeRef.current) {
+      return;
+    }
+    lastHandledResumeRef.current = resumeCount;
 
-      // Re-gate financial views strictly when returning from background to active
-      // (ignores brief 'inactive' transitions caused by OS Face ID / Biometric prompts).
-      if (previousState === 'background' && nextAppState === 'active') {
-        if (navigationRef.isReady()) {
-          const currentRoute = navigationRef.getCurrentRoute();
-          if (currentRoute && currentRoute.name !== 'BiometricGate') {
-            navigationRef.navigate('BiometricGate', {
-              reason: 'foreground_resume',
-            });
-          }
-        }
+    if (biometricLockEnabled && isSessionLocked && navigationRef.isReady()) {
+      const currentRoute = navigationRef.getCurrentRoute();
+      if (currentRoute && currentRoute.name !== 'BiometricGate') {
+        navigationRef.navigate('BiometricGate', {
+          reason: 'foreground_resume',
+        });
       }
-    });
-
-    return () => {
-      subscription?.remove?.();
-    };
-  }, [navigationRef]);
+    }
+  }, [resumeCount, isSessionLocked, biometricLockEnabled, navigationRef]);
 
   return (
     <NavigationContainer ref={navigationRef}>
@@ -137,5 +129,25 @@ export default function AppNavigator() {
         />
       </Stack.Navigator>
     </NavigationContainer>
+  );
+}
+
+/**
+ * Main application navigation component.
+ * Automatically mounts AppLifecycleProvider if rendered standalone outside App.tsx.
+ *
+ * @returns {React.ReactElement}
+ */
+export default function AppNavigator() {
+  const existingLifecycle = useOptionalAppLifecycle();
+
+  if (existingLifecycle) {
+    return <AppNavigatorContent />;
+  }
+
+  return (
+    <AppLifecycleProvider>
+      <AppNavigatorContent />
+    </AppLifecycleProvider>
   );
 }

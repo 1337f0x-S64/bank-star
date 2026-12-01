@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import ScreenStateWrapper from '../components/ScreenStateWrapper';
 import { useAuthViewModel } from '../viewmodels/useAuthViewModel';
+import { useOptionalAppLifecycle } from '../context/AppLifecycleContext';
 import { VIEW_STATES } from '../../domain/models/schemas';
 
 /**
@@ -60,6 +61,7 @@ function BiometricGateWithViewModel({ navigation, route }) {
 
 function BiometricGateContent({ navigation, route, vm }) {
   const hasNavigatedRef = useRef(false);
+  const lifecycle = useOptionalAppLifecycle();
   const reason = route?.params?.reason;
   const isResumeLock = reason === 'foreground_resume' || reason === 'manual_lock';
 
@@ -86,6 +88,7 @@ function BiometricGateContent({ navigation, route, vm }) {
         return;
       }
       hasNavigatedRef.current = true;
+      lifecycle?.unlockSession?.();
 
       if (isResumeLock && navigation?.canGoBack?.()) {
         navigation.goBack();
@@ -99,7 +102,7 @@ function BiometricGateContent({ navigation, route, vm }) {
         navigation.navigate('Dashboard', params);
       }
     },
-    [isResumeLock, navigation]
+    [isResumeLock, lifecycle, navigation]
   );
 
   // Reset navigation guard if screen re-locks

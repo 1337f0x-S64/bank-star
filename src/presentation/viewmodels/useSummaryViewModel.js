@@ -19,6 +19,7 @@ import defaultExpenseRepository from '../../data/repositories/ExpenseRepository'
 import { PERIOD_TYPES, VIEW_STATES, CURRENCIES } from '../../domain/models/schemas';
 import { add, toMajorUnits } from '../../domain/calculations/MoneyMath';
 import { parseLocalDate } from '../../utils/calendar';
+import { useOptionalAppLifecycle } from '../context/AppLifecycleContext';
 
 const MONTH_NAMES_SHORT = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -171,6 +172,9 @@ export function useSummaryViewModel({
   const [errorMessage, setErrorMessage] = useState(null);
 
   const isMountedRef = useRef(true);
+  const lifecycle = useOptionalAppLifecycle();
+  const resumeCount = lifecycle?.resumeCount ?? 0;
+  const lastResumeCountRef = useRef(resumeCount);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -239,6 +243,19 @@ export function useSummaryViewModel({
       }
     };
   }, [expenseRepository, loadSummary]);
+
+  // Refresh active summary dataset when root provider signals foreground resume
+  useEffect(() => {
+    if (resumeCount <= lastResumeCountRef.current) {
+      return;
+    }
+    lastResumeCountRef.current = resumeCount;
+    Promise.resolve().then(() => {
+      if (isMountedRef.current) {
+        loadSummary();
+      }
+    });
+  }, [resumeCount, loadSummary]);
 
   /**
    * Updates the active period selector (Day, Week, Month, Year).
