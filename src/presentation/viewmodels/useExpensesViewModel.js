@@ -21,6 +21,7 @@ import {
   VIEW_STATES,
 } from '../../domain/models/schemas';
 import { formatLocalDate } from '../../utils/calendar';
+import { useOptionalAppLifecycle } from '../context/AppLifecycleContext';
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -55,6 +56,9 @@ export function useExpensesViewModel({
 
   const isMountedRef = useRef(true);
   const countRef = useRef(0);
+  const lifecycle = useOptionalAppLifecycle();
+  const resumeCount = lifecycle?.resumeCount ?? 0;
+  const lastResumeCountRef = useRef(resumeCount);
 
   /**
    * Helper to look up a category display name from ID.
@@ -267,6 +271,21 @@ export function useExpensesViewModel({
       isMountedRef.current = false;
     };
   }, []);
+
+  /**
+   * Refresh dataset whenever root AppLifecycleProvider signals a foreground resume.
+   */
+  useEffect(() => {
+    if (resumeCount <= lastResumeCountRef.current) {
+      return;
+    }
+    lastResumeCountRef.current = resumeCount;
+    Promise.resolve().then(() => {
+      if (isMountedRef.current) {
+        refresh();
+      }
+    });
+  }, [resumeCount, refresh]);
 
   return {
     expenses,

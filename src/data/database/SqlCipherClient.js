@@ -159,6 +159,26 @@ export function isInitialized() {
 }
 
 /**
+ * Flushes/commits any open SQLite journal or WAL state prior to app backgrounding.
+ * Safe no-op if the database is not currently open.
+ *
+ * @returns {Promise<boolean>} True if flushed or uninitialized; false if flush failed
+ */
+export async function flushPendingTransactions() {
+  if (!activeDatabase) {
+    return true;
+  }
+  try {
+    if (typeof activeDatabase.execAsync === 'function') {
+      await activeDatabase.execAsync('PRAGMA wal_checkpoint(PASSIVE);');
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Closes the active database connection and resets client state.
  *
  * @returns {Promise<void>}
@@ -181,6 +201,7 @@ export default {
   getDatabase,
   getCipherVersion,
   isInitialized,
+  flushPendingTransactions,
   closeDatabase,
   extractCipherVersion,
   migrateDatabase,
