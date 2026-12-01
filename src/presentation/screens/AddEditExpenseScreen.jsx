@@ -10,7 +10,7 @@
  *   4. <= 5-tap flow: Currency toggle (1) → Amount (2) → Category (3) → Date (4) → Save (5).
  */
 
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useRef } from 'react';
 import {
   Alert,
   Keyboard,
@@ -231,12 +231,15 @@ export default function AddEditExpenseScreen({ navigation, route }) {
 
   /** Local UI state for category modal visibility. */
   const [categoryModalVisible, setCategoryModalVisible] = React.useState(false);
+  const isMountedRef = useRef(true);
+  const navTimeoutRef = useRef(null);
 
   // -------------------------------------------------------------------------
   // Lifecycle: load categories, set header title, cleanup on unmount
   // -------------------------------------------------------------------------
 
   useEffect(() => {
+    isMountedRef.current = true;
     navigation.setOptions({
       title: vm.isEditMode ? 'Edit Expense' : 'Add Expense',
     });
@@ -244,6 +247,11 @@ export default function AddEditExpenseScreen({ navigation, route }) {
     vm.loadCategories();
 
     return () => {
+      isMountedRef.current = false;
+      if (navTimeoutRef.current !== null) {
+        clearTimeout(navTimeoutRef.current);
+        navTimeoutRef.current = null;
+      }
       vm.reset();
     };
     // vm.loadCategories and vm.reset are stable callbacks (useCallback)
@@ -264,13 +272,15 @@ export default function AddEditExpenseScreen({ navigation, route }) {
 
   const handleSubmit = useCallback(async () => {
     Keyboard.dismiss();
-    await vm.submit();
+    const outcome = await vm.submit();
 
-    // Navigate back on success (no general error and not still submitting)
-    if (!vm.validationErrors.general && !vm.isSubmitting) {
-      // Give state update a tick to propagate before navigating
-      setTimeout(() => {
-        if (navigation.canGoBack()) {
+    if (outcome?.ok && isMountedRef.current) {
+      if (navTimeoutRef.current !== null) {
+        clearTimeout(navTimeoutRef.current);
+      }
+      navTimeoutRef.current = setTimeout(() => {
+        navTimeoutRef.current = null;
+        if (isMountedRef.current && navigation.canGoBack()) {
           navigation.goBack();
         }
       }, 0);
@@ -279,7 +289,8 @@ export default function AddEditExpenseScreen({ navigation, route }) {
 
   // Show general error as an Alert
   useEffect(() => {
-    if (vm.validationErrors.general) {
+    let isActive = true;
+    if (vm.validationErrors.general && isActive) {
       Alert.alert(
         'Save Failed',
         vm.validationErrors.general,
@@ -287,6 +298,9 @@ export default function AddEditExpenseScreen({ navigation, route }) {
         { cancelable: true }
       );
     }
+    return () => {
+      isActive = false;
+    };
   }, [vm.validationErrors.general]);
 
   // -------------------------------------------------------------------------

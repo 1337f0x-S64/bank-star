@@ -110,6 +110,9 @@ function BiometricGateContent({ navigation, route, vm }) {
     if (!isUnlocked) {
       hasNavigatedRef.current = false;
     }
+    return () => {
+      hasNavigatedRef.current = false;
+    };
   }, [isUnlocked]);
 
   const handleBiometricUnlock = useCallback(async () => {

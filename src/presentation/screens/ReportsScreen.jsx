@@ -79,9 +79,15 @@ function ReportsScreenContent({ navigation, vm }) {
 
   useFocusEffect(
     useCallback(() => {
-      if (typeof refresh === 'function') {
-        refresh();
-      }
+      let isActive = true;
+      Promise.resolve().then(() => {
+        if (isActive && typeof refresh === 'function') {
+          refresh();
+        }
+      });
+      return () => {
+        isActive = false;
+      };
     }, [refresh])
   );
 

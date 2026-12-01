@@ -223,7 +223,15 @@ export default function ExpenseHistoryScreen({ navigation }) {
   // Immediately refresh list when screen comes into focus (e.g. after committing a new expense)
   useFocusEffect(
     useCallback(() => {
-      refresh();
+      let isActive = true;
+      Promise.resolve().then(() => {
+        if (isActive) {
+          refresh();
+        }
+      });
+      return () => {
+        isActive = false;
+      };
     }, [refresh])
   );
 

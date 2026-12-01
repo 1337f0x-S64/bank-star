@@ -314,15 +314,14 @@ export function useAuthViewModel({
   }, []);
 
   /**
-   * Lifecycle disposal helper.
+   * Lifecycle disposal helper (unmount-safe: does not mutate state after unmount).
    */
   const reset = useCallback(() => {
     isMountedRef.current = false;
-    setIsAuthenticating(false);
-    setIsCheckingCapabilities(false);
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     isMountedRef.current = true;
 
     async function syncCapabilitiesOnMount() {
@@ -332,7 +331,7 @@ export function useAuthViewModel({
           biometricAuth.isEnrolledAsync(),
         ]);
 
-        if (!isMountedRef.current) {
+        if (cancelled || !isMountedRef.current) {
           return;
         }
 
@@ -354,7 +353,7 @@ export function useAuthViewModel({
           );
         }
       } catch {
-        if (!isMountedRef.current) {
+        if (cancelled || !isMountedRef.current) {
           return;
         }
         setIsHardwareAvailable(false);
@@ -364,7 +363,7 @@ export function useAuthViewModel({
           'Unable to verify biometric sensor status. Safe fallback unlock is active with zero data loss.'
         );
       } finally {
-        if (isMountedRef.current) {
+        if (!cancelled && isMountedRef.current) {
           setIsCheckingCapabilities(false);
         }
       }
@@ -375,6 +374,7 @@ export function useAuthViewModel({
     }
 
     return () => {
+      cancelled = true;
       isMountedRef.current = false;
     };
   }, [autoCheckOnMount, biometricAuth]);

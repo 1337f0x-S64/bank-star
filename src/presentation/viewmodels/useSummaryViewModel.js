@@ -247,14 +247,18 @@ export function useSummaryViewModel({
   // Refresh active summary dataset when root provider signals foreground resume
   useEffect(() => {
     if (resumeCount <= lastResumeCountRef.current) {
-      return;
+      return undefined;
     }
     lastResumeCountRef.current = resumeCount;
+    let active = true;
     Promise.resolve().then(() => {
-      if (isMountedRef.current) {
+      if (active && isMountedRef.current) {
         loadSummary();
       }
     });
+    return () => {
+      active = false;
+    };
   }, [resumeCount, loadSummary]);
 
   /**
