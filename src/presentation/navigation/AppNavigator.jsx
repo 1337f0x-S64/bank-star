@@ -1,11 +1,19 @@
 /**
  * @file AppNavigator.jsx
- * @description Root navigation container and hierarchy for BankStar PFM.
- * @standards SRS Alignment: FR-34, Section 4.1, Section 7.1
+ * @description Root navigation container and hierarchy for BankStar PFM,
+ *              enforcing biometric gating on launch and foreground resume.
+ * @standards SRS Alignment: FR-23, FR-24, FR-34, Section 4.1, Section 4.2, Section 7.1
+ * @constitutional-mandates
+ *   1. Lifecycle Disposal: AppState subscription is cleanly removed in useEffect cleanup.
+ *   2. Root Authentication Gate: BiometricGate renders as a non-dismissible fullScreenModal on launch and foreground resume.
  */
 
-import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
+import {
+  NavigationContainer,
+  useNavigationContainerRef,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import BiometricGateScreen from '../screens/BiometricGateScreen';
@@ -40,8 +48,35 @@ const screenOptions = {
  * @returns {React.ReactElement}
  */
 export default function AppNavigator() {
+  const navigationRef = useNavigationContainerRef();
+  const appStateRef = useRef(AppState.currentState);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      const previousState = appStateRef.current;
+      appStateRef.current = nextAppState;
+
+      // Re-gate financial views strictly when returning from background to active
+      // (ignores brief 'inactive' transitions caused by OS Face ID / Biometric prompts).
+      if (previousState === 'background' && nextAppState === 'active') {
+        if (navigationRef.isReady()) {
+          const currentRoute = navigationRef.getCurrentRoute();
+          if (currentRoute && currentRoute.name !== 'BiometricGate') {
+            navigationRef.navigate('BiometricGate', {
+              reason: 'foreground_resume',
+            });
+          }
+        }
+      }
+    });
+
+    return () => {
+      subscription?.remove?.();
+    };
+  }, [navigationRef]);
+
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
         initialRouteName="BiometricGate"
         screenOptions={screenOptions}
@@ -52,6 +87,8 @@ export default function AppNavigator() {
           options={{
             headerShown: false,
             title: 'Security Gate',
+            presentation: 'fullScreenModal',
+            gestureEnabled: false,
           }}
         />
         <Stack.Screen
