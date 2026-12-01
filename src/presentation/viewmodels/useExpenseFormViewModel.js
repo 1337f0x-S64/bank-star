@@ -15,7 +15,7 @@
 
 'use strict';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import defaultExpenseService from '../../domain/services/ExpenseService';
 import defaultCategoryRepository from '../../data/repositories/CategoryRepository';
 import { toMinorUnits } from '../../domain/calculations/MoneyMath';
@@ -191,10 +191,24 @@ export function useExpenseFormViewModel({
   const [screenState] = useState(VIEW_STATES.SUCCESS);
 
   /**
-   * AbortController ref — used to cancel stale async operations after unmount.
+   * AbortController & mount refs — cancel pending async operations and prevent unmounted setState.
    * @type {React.MutableRefObject<boolean>}
    */
   const isMountedRef = useRef(true);
+  /** @type {React.MutableRefObject<AbortController|null>} */
+  const abortControllerRef = useRef(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    abortControllerRef.current =
+      typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+    return () => {
+      isMountedRef.current = false;
+      abortControllerRef.current?.abort?.();
+      abortControllerRef.current = null;
+    };
+  }, []);
 
   // -------------------------------------------------------------------------
   // Derived state
@@ -237,9 +251,10 @@ export function useExpenseFormViewModel({
   // -------------------------------------------------------------------------
 
   const loadCategories = useCallback(async () => {
+    const signal = abortControllerRef.current?.signal;
     try {
       const rows = await categoryRepository.getAll();
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || signal?.aborted) return;
 
       const loaded = Array.isArray(rows) && rows.length > 0 ? rows : DEFAULT_CATEGORIES;
       setCategories(loaded);
@@ -254,7 +269,7 @@ export function useExpenseFormViewModel({
         setCategoryRaw(other);
       }
     } catch {
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || signal?.aborted) return;
       // Fall back to static defaults so the UI is never empty
       setCategories([...DEFAULT_CATEGORIES]);
       const other = DEFAULT_CATEGORIES.find((c) => c.name === 'Other') || null;
@@ -267,6 +282,8 @@ export function useExpenseFormViewModel({
   // -------------------------------------------------------------------------
 
   const submit = useCallback(async () => {
+    const signal = abortControllerRef.current?.signal;
+
     // 1. Run validation and collect errors
     const errors = {};
     const aErr = validateAmountRaw(amountInput);
@@ -276,7 +293,7 @@ export function useExpenseFormViewModel({
 
     if (Object.keys(errors).length > 0) {
       setValidationErrors(errors);
-      return;
+      return { ok: false, error: errors.amount || errors.date };
     }
 
     setIsSubmitting(true);
@@ -313,7 +330,9 @@ export function useExpenseFormViewModel({
         await expenseService.createExpense(payload);
       }
 
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || signal?.aborted) {
+        return { ok: false, error: 'Aborted after unmount.' };
+      }
 
       // 7. Reset form after successful create (edit mode caller navigates away)
       if (!isEditMode) {
@@ -324,13 +343,18 @@ export function useExpenseFormViewModel({
         const other = categories.find((c) => c.name === 'Other') || categories[0] || null;
         setCategoryRaw(other);
       }
+
+      return { ok: true };
     } catch (err) {
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || signal?.aborted) {
+        return { ok: false, error: 'Aborted after unmount.' };
+      }
       const message =
         err instanceof Error ? err.message : 'An unexpected error occurred while saving.';
       setValidationErrors({ general: message });
+      return { ok: false, error: message };
     } finally {
-      if (isMountedRef.current) {
+      if (isMountedRef.current && !signal?.aborted) {
         setIsSubmitting(false);
       }
     }
@@ -347,13 +371,12 @@ export function useExpenseFormViewModel({
   ]);
 
   // -------------------------------------------------------------------------
-  // Reset — call in useEffect cleanup when screen unmounts
+  // Reset — call in useEffect cleanup when screen unmounts (no setState!)
   // -------------------------------------------------------------------------
 
   const reset = useCallback(() => {
     isMountedRef.current = false;
-    setIsSubmitting(false);
-    setValidationErrors({});
+    abortControllerRef.current?.abort?.();
   }, []);
 
   // -------------------------------------------------------------------------

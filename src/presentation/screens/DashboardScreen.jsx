@@ -35,7 +35,15 @@ export default function DashboardScreen({ navigation }) {
   // Immediately refresh totals when screen comes into focus (e.g. returning from AddEditExpense)
   useFocusEffect(
     useCallback(() => {
-      refresh();
+      let isActive = true;
+      Promise.resolve().then(() => {
+        if (isActive) {
+          refresh();
+        }
+      });
+      return () => {
+        isActive = false;
+      };
     }, [refresh])
   );
 

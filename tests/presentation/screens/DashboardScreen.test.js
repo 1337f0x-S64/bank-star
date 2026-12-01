@@ -8,8 +8,12 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import DashboardScreen from '../../../src/presentation/screens/DashboardScreen';
+import defaultExpenseService from '../../../src/domain/services/ExpenseService';
+import defaultCategoryRepository from '../../../src/data/repositories/CategoryRepository';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+jest.mock('../../../src/domain/services/ExpenseService');
+jest.mock('../../../src/data/repositories/CategoryRepository');
 
 // Mock @react-navigation/native
 jest.mock('@react-navigation/native', () => {
@@ -32,17 +36,19 @@ describe('DashboardScreen (FR-03, Today Totals & FAB)', () => {
       navigate: jest.fn(),
       goBack: jest.fn(),
     };
+    defaultExpenseService.getAllExpenses = jest.fn().mockResolvedValue([]);
+    defaultExpenseService.getExpensesByDateRange = jest.fn().mockResolvedValue([]);
+    jest.spyOn(defaultCategoryRepository, 'getAll').mockResolvedValue([]);
   });
 
-  it('renders today spending card with USD and NIO subtotals', () => {
+  it('renders today spending card with USD and NIO subtotals', async () => {
     let tree;
-    act(() => {
+    await act(async () => {
       tree = renderer.create(<DashboardScreen navigation={mockNavigation} />);
     });
 
     const root = tree.root;
 
-    // Check today's spending card
     const todayCard = root.findByProps({ testID: 'todays-spending-card' });
     expect(todayCard).toBeTruthy();
 
@@ -51,22 +57,30 @@ describe('DashboardScreen (FR-03, Today Totals & FAB)', () => {
 
     const nioSubtotal = root.findByProps({ testID: 'today-nio-subtotal' });
     expect(nioSubtotal).toBeTruthy();
+
+    act(() => {
+      tree.unmount();
+    });
   });
 
-  it('renders offline status badge indicating encrypted vault state', () => {
+  it('renders offline status badge indicating encrypted vault state', async () => {
     let tree;
-    act(() => {
+    await act(async () => {
       tree = renderer.create(<DashboardScreen navigation={mockNavigation} />);
     });
 
     const root = tree.root;
     const offlineBadge = root.findByProps({ testID: 'offline-status-badge' });
     expect(offlineBadge).toBeTruthy();
+
+    act(() => {
+      tree.unmount();
+    });
   });
 
-  it('renders Quick-add FAB and navigates to AddEditExpense when pressed', () => {
+  it('renders Quick-add FAB and navigates to AddEditExpense when pressed', async () => {
     let tree;
-    act(() => {
+    await act(async () => {
       tree = renderer.create(<DashboardScreen navigation={mockNavigation} />);
     });
 
@@ -79,11 +93,15 @@ describe('DashboardScreen (FR-03, Today Totals & FAB)', () => {
     });
 
     expect(mockNavigation.navigate).toHaveBeenCalledWith('AddEditExpense');
+
+    act(() => {
+      tree.unmount();
+    });
   });
 
-  it('navigates to ExpenseHistory when navigation tile is pressed', () => {
+  it('navigates to ExpenseHistory when navigation tile is pressed', async () => {
     let tree;
-    act(() => {
+    await act(async () => {
       tree = renderer.create(<DashboardScreen navigation={mockNavigation} />);
     });
 
@@ -96,5 +114,9 @@ describe('DashboardScreen (FR-03, Today Totals & FAB)', () => {
     });
 
     expect(mockNavigation.navigate).toHaveBeenCalledWith('ExpenseHistory');
+
+    act(() => {
+      tree.unmount();
+    });
   });
 });

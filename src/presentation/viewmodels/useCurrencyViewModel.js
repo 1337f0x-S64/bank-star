@@ -163,23 +163,31 @@ export function useCurrencyViewModel({
   }, [currencyService]);
 
   useEffect(() => {
+    let active = true;
     Promise.resolve().then(() => {
-      if (isMountedRef.current) {
+      if (active && isMountedRef.current) {
         refresh();
       }
     });
+    return () => {
+      active = false;
+    };
   }, [refresh]);
 
   useEffect(() => {
     if (resumeCount <= lastResumeCountRef.current) {
-      return;
+      return undefined;
     }
     lastResumeCountRef.current = resumeCount;
+    let active = true;
     Promise.resolve().then(() => {
-      if (isMountedRef.current) {
+      if (active && isMountedRef.current) {
         refresh();
       }
     });
+    return () => {
+      active = false;
+    };
   }, [resumeCount, refresh]);
 
   const setInputAmount = useCallback((value) => {

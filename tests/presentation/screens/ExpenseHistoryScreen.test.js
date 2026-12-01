@@ -9,6 +9,7 @@ import renderer, { act } from 'react-test-renderer';
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import ExpenseHistoryScreen from '../../../src/presentation/screens/ExpenseHistoryScreen';
 import defaultExpenseService from '../../../src/domain/services/ExpenseService';
+import defaultCategoryRepository from '../../../src/data/repositories/CategoryRepository';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 
@@ -24,8 +25,9 @@ jest.mock('@react-navigation/native', () => {
   };
 });
 
-// Mock defaultExpenseService
+// Mock services/repositories
 jest.mock('../../../src/domain/services/ExpenseService');
+jest.mock('../../../src/data/repositories/CategoryRepository');
 
 describe('ExpenseHistoryScreen (FR-03, FR-04, FR-05, FR-06)', () => {
   let mockNavigation;
@@ -51,6 +53,9 @@ describe('ExpenseHistoryScreen (FR-03, FR-04, FR-05, FR-06)', () => {
     defaultExpenseService.getAllExpenses = jest.fn().mockResolvedValue([sampleExpense]);
     defaultExpenseService.getExpensesByDateRange = jest.fn().mockResolvedValue([sampleExpense]);
     defaultExpenseService.deleteExpense = jest.fn().mockResolvedValue(true);
+    jest.spyOn(defaultCategoryRepository, 'getAll').mockResolvedValue([
+      { id: 1, name: 'Food', is_default: true },
+    ]);
   });
 
   it('renders FlatList with expense items, category badge, and formatted amounts', async () => {
@@ -61,16 +66,18 @@ describe('ExpenseHistoryScreen (FR-03, FR-04, FR-05, FR-06)', () => {
 
     const root = tree.root;
 
-    // FlatList check
     const flatList = root.findByProps({ testID: 'expenses-flatlist' });
     expect(flatList).toBeTruthy();
 
-    // Verify item rendered
     const item = root.findByProps({ testID: 'expense-item-exp-test-1' });
     expect(item).toBeTruthy();
 
     const amount = root.findByProps({ testID: 'expense-amount-exp-test-1' });
     expect(amount.props.children).toBe('$35.00');
+
+    act(() => {
+      tree.unmount();
+    });
   });
 
   it('navigates to AddEditExpense in edit mode when edit button is pressed', async () => {
@@ -90,6 +97,10 @@ describe('ExpenseHistoryScreen (FR-03, FR-04, FR-05, FR-06)', () => {
     expect(mockNavigation.navigate).toHaveBeenCalledWith('AddEditExpense', {
       expense: sampleExpense,
     });
+
+    act(() => {
+      tree.unmount();
+    });
   });
 
   it('opens delete confirmation modal and executes delete upon confirmation', async () => {
@@ -102,7 +113,6 @@ describe('ExpenseHistoryScreen (FR-03, FR-04, FR-05, FR-06)', () => {
     const deleteBtn = root.findByProps({ testID: 'delete-expense-exp-test-1' });
     expect(deleteBtn).toBeTruthy();
 
-    // Click delete button -> opens confirmation dialog
     act(() => {
       deleteBtn.props.onPress();
     });
@@ -110,17 +120,19 @@ describe('ExpenseHistoryScreen (FR-03, FR-04, FR-05, FR-06)', () => {
     const confirmDialog = root.findByProps({ testID: 'delete-confirmation-dialog' });
     expect(confirmDialog).toBeTruthy();
 
-    // Confirm deletion
     const confirmBtn = root.findByProps({ testID: 'confirm-delete-button' });
     await act(async () => {
       confirmBtn.props.onPress();
     });
 
-    // Verification: ExpenseService.deleteExpense called with matching confirmationId
     expect(defaultExpenseService.deleteExpense).toHaveBeenCalledWith(
       'exp-test-1',
       'exp-test-1'
     );
+
+    act(() => {
+      tree.unmount();
+    });
   });
 
   it('navigates back to dashboard when back button is pressed', async () => {
@@ -138,5 +150,9 @@ describe('ExpenseHistoryScreen (FR-03, FR-04, FR-05, FR-06)', () => {
     });
 
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      tree.unmount();
+    });
   });
 });

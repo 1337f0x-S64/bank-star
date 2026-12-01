@@ -263,7 +263,7 @@ export function useExpensesViewModel({
   );
 
   /**
-   * Component lifecycle: track mount status for safe async updates.
+   * Component lifecycle: track mount status and abort pending work on unmount.
    */
   useEffect(() => {
     isMountedRef.current = true;
@@ -277,14 +277,18 @@ export function useExpensesViewModel({
    */
   useEffect(() => {
     if (resumeCount <= lastResumeCountRef.current) {
-      return;
+      return undefined;
     }
     lastResumeCountRef.current = resumeCount;
+    let active = true;
     Promise.resolve().then(() => {
-      if (isMountedRef.current) {
+      if (active && isMountedRef.current) {
         refresh();
       }
     });
+    return () => {
+      active = false;
+    };
   }, [resumeCount, refresh]);
 
   return {
