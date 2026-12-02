@@ -11,10 +11,11 @@
 'use strict';
 
 import * as SqlCipherClient from '../database/SqlCipherClient';
-import { createAppSetting } from '../../domain/models/schemas';
+import { CURRENCIES, createAppSetting } from '../../domain/models/schemas';
 
 export const SETTING_KEYS = Object.freeze({
   BIOMETRIC_LOCK_ENABLED: 'biometric_lock_enabled',
+  PREFERRED_CURRENCY: 'preferred_currency',
 });
 
 /**
@@ -139,6 +140,49 @@ export async function setBiometricLockEnabled(enabled, db = null) {
   return normalized;
 }
 
+/**
+ * Retrieves the preferred default currency ('USD' or 'NIO') from app_settings.
+ * Defaults to 'USD' when unset or when database is not yet initialized.
+ *
+ * @param {object} [db=null]
+ * @returns {Promise<'USD' | 'NIO'>}
+ */
+export async function getPreferredCurrency(db = null) {
+  try {
+    if (!db && !SqlCipherClient.isInitialized()) {
+      return CURRENCIES.USD;
+    }
+    const setting = await getSetting(SETTING_KEYS.PREFERRED_CURRENCY, db);
+    if (!setting) {
+      return CURRENCIES.USD;
+    }
+    const normalized = String(setting.value).trim().toUpperCase();
+    return Object.values(CURRENCIES).includes(normalized)
+      ? /** @type {'USD' | 'NIO'} */ (normalized)
+      : CURRENCIES.USD;
+  } catch {
+    return CURRENCIES.USD;
+  }
+}
+
+/**
+ * Persists the preferred default currency ('USD' or 'NIO') in app_settings.
+ *
+ * @param {'USD' | 'NIO'} currency
+ * @param {object} [db=null]
+ * @returns {Promise<'USD' | 'NIO'>}
+ */
+export async function setPreferredCurrency(currency, db = null) {
+  const normalized = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
+  if (!Object.values(CURRENCIES).includes(normalized)) {
+    throw new Error(
+      `Invalid preferred currency '${currency}'. Must be one of [${Object.values(CURRENCIES).join(', ')}].`
+    );
+  }
+  await setSetting(SETTING_KEYS.PREFERRED_CURRENCY, normalized, db);
+  return /** @type {'USD' | 'NIO'} */ (normalized);
+}
+
 export class AppSettingsRepository {
   /**
    * @param {object} [db=null]
@@ -162,6 +206,14 @@ export class AppSettingsRepository {
   async setBiometricLockEnabled(enabled) {
     return setBiometricLockEnabled(enabled, this.db);
   }
+
+  async getPreferredCurrency() {
+    return getPreferredCurrency(this.db);
+  }
+
+  async setPreferredCurrency(currency) {
+    return setPreferredCurrency(currency, this.db);
+  }
 }
 
 export default {
@@ -170,5 +222,7 @@ export default {
   setSetting,
   isBiometricLockEnabled,
   setBiometricLockEnabled,
+  getPreferredCurrency,
+  setPreferredCurrency,
   AppSettingsRepository,
 };

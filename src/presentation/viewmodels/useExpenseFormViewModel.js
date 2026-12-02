@@ -18,6 +18,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import defaultExpenseService from '../../domain/services/ExpenseService';
 import defaultCategoryRepository from '../../data/repositories/CategoryRepository';
+import defaultAppSettingsRepository from '../../data/repositories/AppSettingsRepository';
 import { toMinorUnits } from '../../domain/calculations/MoneyMath';
 import { CURRENCIES, DEFAULT_CATEGORIES, VIEW_STATES, MAX_AMOUNT_MINOR } from '../../domain/models/schemas';
 
@@ -127,6 +128,7 @@ function validateDate(date) {
 export function useExpenseFormViewModel({
   expenseService = defaultExpenseService,
   categoryRepository = defaultCategoryRepository,
+  settingsRepository = defaultAppSettingsRepository,
   initialExpense = null,
 } = {}) {
   // -------------------------------------------------------------------------
@@ -197,6 +199,7 @@ export function useExpenseFormViewModel({
   const isMountedRef = useRef(true);
   /** @type {React.MutableRefObject<AbortController|null>} */
   const abortControllerRef = useRef(null);
+  const hasUserSelectedCurrencyRef = useRef(false);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -229,6 +232,7 @@ export function useExpenseFormViewModel({
 
   const setCurrency = useCallback((code) => {
     if (Object.values(CURRENCIES).includes(code)) {
+      hasUserSelectedCurrencyRef.current = true;
       setCurrencyRaw(code);
     }
   }, []);
@@ -253,8 +257,22 @@ export function useExpenseFormViewModel({
   const loadCategories = useCallback(async () => {
     const signal = abortControllerRef.current?.signal;
     try {
-      const rows = await categoryRepository.getAll();
+      const [rows, preferredCurrency] = await Promise.all([
+        categoryRepository.getAll(),
+        !isEditMode && typeof settingsRepository?.getPreferredCurrency === 'function'
+          ? settingsRepository.getPreferredCurrency().catch(() => CURRENCIES.USD)
+          : Promise.resolve(null),
+      ]);
       if (!isMountedRef.current || signal?.aborted) return;
+
+      if (
+        !isEditMode &&
+        !hasUserSelectedCurrencyRef.current &&
+        preferredCurrency &&
+        Object.values(CURRENCIES).includes(preferredCurrency)
+      ) {
+        setCurrencyRaw(preferredCurrency);
+      }
 
       const loaded = Array.isArray(rows) && rows.length > 0 ? rows : DEFAULT_CATEGORIES;
       setCategories(loaded);
@@ -275,7 +293,7 @@ export function useExpenseFormViewModel({
       const other = DEFAULT_CATEGORIES.find((c) => c.name === 'Other') || null;
       setCategoryRaw(other);
     }
-  }, [categoryRepository, isEditMode, initialExpense]);
+  }, [categoryRepository, settingsRepository, isEditMode, initialExpense]);
 
   // -------------------------------------------------------------------------
   // Submit (create or update)
