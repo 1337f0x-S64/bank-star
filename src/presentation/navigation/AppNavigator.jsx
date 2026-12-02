@@ -9,6 +9,7 @@
  */
 
 import React, { useEffect, useRef } from 'react';
+import { View } from 'react-native';
 import {
   NavigationContainer,
   useNavigationContainerRef,
@@ -48,7 +49,12 @@ const screenOptions = {
 
 function AppNavigatorContent() {
   const navigationRef = useNavigationContainerRef();
-  const { resumeCount, isSessionLocked, biometricLockEnabled } = useAppLifecycle();
+  const {
+    resumeCount,
+    isSessionLocked,
+    biometricLockEnabled,
+    isSettingsHydrated,
+  } = useAppLifecycle();
   const lastHandledResumeRef = useRef(resumeCount);
 
   useEffect(() => {
@@ -67,10 +73,14 @@ function AppNavigatorContent() {
     }
   }, [resumeCount, isSessionLocked, biometricLockEnabled, navigationRef]);
 
+  if (!isSettingsHydrated) {
+    return <View style={{ flex: 1, backgroundColor: '#0F172A' }} />;
+  }
+
   return (
     <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
-        initialRouteName="BiometricGate"
+        initialRouteName={biometricLockEnabled ? 'BiometricGate' : 'Dashboard'}
         screenOptions={screenOptions}
       >
         <Stack.Screen

@@ -55,6 +55,7 @@ export function AppLifecycleProvider({
   );
   const [resumeCount, setResumeCount] = useState(0);
   const [lastBackgroundedAt, setLastBackgroundedAt] = useState(null);
+  const [isSettingsHydrated, setIsSettingsHydrated] = useState(false);
 
   const appStateRef = useRef(AppState.currentState || 'active');
   const biometricLockEnabledRef = useRef(Boolean(initialBiometricLockEnabled));
@@ -75,6 +76,10 @@ export function AppLifecycleProvider({
         }
       } catch {
         // Keep safe default on transient error
+      } finally {
+        if (isMountedRef.current) {
+          setIsSettingsHydrated(true);
+        }
       }
     }
 
@@ -152,6 +157,7 @@ export function AppLifecycleProvider({
       appState,
       isSessionLocked,
       biometricLockEnabled,
+      isSettingsHydrated,
       resumeCount,
       lastBackgroundedAt,
       setBiometricLockEnabled,
@@ -162,6 +168,7 @@ export function AppLifecycleProvider({
       appState,
       isSessionLocked,
       biometricLockEnabled,
+      isSettingsHydrated,
       resumeCount,
       lastBackgroundedAt,
       setBiometricLockEnabled,

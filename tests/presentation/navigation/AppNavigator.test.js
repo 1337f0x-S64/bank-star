@@ -9,10 +9,15 @@ import { AppState } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import * as LocalAuthentication from 'expo-local-authentication';
+import defaultAppSettingsRepository from '../../../src/data/repositories/AppSettingsRepository';
+import defaultExpenseService from '../../../src/domain/services/ExpenseService';
+import defaultCategoryRepository from '../../../src/data/repositories/CategoryRepository';
 import AppNavigator from '../../../src/presentation/navigation/AppNavigator';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('expo-local-authentication');
+jest.mock('../../../src/domain/services/ExpenseService');
+jest.mock('../../../src/data/repositories/CategoryRepository');
 
 describe('AppNavigator (FR-23, FR-34, Navigation Hierarchy)', () => {
   beforeEach(() => {
@@ -20,6 +25,9 @@ describe('AppNavigator (FR-23, FR-34, Navigation Hierarchy)', () => {
     LocalAuthentication.hasHardwareAsync.mockResolvedValue(true);
     LocalAuthentication.isEnrolledAsync.mockResolvedValue(true);
     LocalAuthentication.authenticateAsync.mockResolvedValue({ success: true });
+    defaultExpenseService.getAllExpenses = jest.fn().mockResolvedValue([]);
+    defaultExpenseService.getExpensesByDateRange = jest.fn().mockResolvedValue([]);
+    jest.spyOn(defaultCategoryRepository, 'getAll').mockResolvedValue([]);
   });
 
   it('renders root BiometricGateScreen on initial launch', async () => {
@@ -89,5 +97,24 @@ describe('AppNavigator (FR-23, FR-34, Navigation Hierarchy)', () => {
 
     expect(removeSpy).toHaveBeenCalledTimes(1);
     addListenerSpy.mockRestore();
+  });
+
+  it('bypasses BiometricGate on next launch when biometricLockEnabled is false in Settings', async () => {
+    const spy = jest
+      .spyOn(defaultAppSettingsRepository, 'isBiometricLockEnabled')
+      .mockResolvedValueOnce(false);
+
+    let tree;
+    await act(async () => {
+      tree = renderer.create(<AppNavigator />);
+    });
+
+    // Dashboard should now be active instead of BiometricGateScreen
+    expect(tree.root.findByProps({ testID: 'todays-spending-card' })).toBeTruthy();
+
+    act(() => {
+      tree.unmount();
+    });
+    spy.mockRestore();
   });
 });
