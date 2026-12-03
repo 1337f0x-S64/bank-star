@@ -318,6 +318,41 @@ export function useSummaryViewModel({
     [summary.totalUSDMinor, summary.totalNIOMinor, activeExchangeRate]
   );
 
+  const categoryBreakdown = useMemo(
+    () => (Array.isArray(summary.categoryBreakdown) ? summary.categoryBreakdown : []),
+    [summary.categoryBreakdown]
+  );
+
+  const chartData = useMemo(() => {
+    const usdItems = categoryBreakdown.filter((c) => c.totalUSDMinor > 0);
+    const nioItems = categoryBreakdown.filter((c) => c.totalNIOMinor > 0);
+
+    const maxUsdMinor = usdItems.reduce((max, c) => Math.max(max, c.totalUSDMinor), 0);
+    const maxNioMinor = nioItems.reduce((max, c) => Math.max(max, c.totalNIOMinor), 0);
+
+    const usdBars = usdItems.map((c) =>
+      Object.freeze({
+        categoryId: c.categoryId,
+        categoryName: c.categoryName,
+        amountMinor: c.totalUSDMinor,
+        amountFormatted: `$${c.totalUSDMajor || toMajorUnits(c.totalUSDMinor)}`,
+        percent: maxUsdMinor > 0 ? Math.round((c.totalUSDMinor / maxUsdMinor) * 100) : 0,
+      })
+    );
+
+    const nioBars = nioItems.map((c) =>
+      Object.freeze({
+        categoryId: c.categoryId,
+        categoryName: c.categoryName,
+        amountMinor: c.totalNIOMinor,
+        amountFormatted: `C$${c.totalNIOMajor || toMajorUnits(c.totalNIOMinor)}`,
+        percent: maxNioMinor > 0 ? Math.round((c.totalNIOMinor / maxNioMinor) * 100) : 0,
+      })
+    );
+
+    return Object.freeze({ usdBars, nioBars });
+  }, [categoryBreakdown]);
+
   return {
     activePeriod,
     setActivePeriod,
@@ -330,6 +365,8 @@ export function useSummaryViewModel({
     usdFormatted,
     nioFormatted,
     convertedSummary,
+    categoryBreakdown,
+    chartData,
     screenState,
     setScreenState,
     errorMessage,

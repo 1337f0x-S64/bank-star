@@ -13,7 +13,7 @@
 'use strict';
 
 import defaultExpenseRepository from '../../data/repositories/ExpenseRepository';
-import { CURRENCIES, PERIOD_TYPES } from '../models/schemas';
+import { CURRENCIES, DEFAULT_CATEGORIES, PERIOD_TYPES } from '../models/schemas';
 import { add, assertIntegerMinor, toMajorUnits } from '../calculations/MoneyMath';
 import {
   getDailyBoundary,
@@ -79,6 +79,91 @@ export function aggregateByCurrency(expenses) {
 }
 
 /**
+ * Aggregates expenses by category with strict USD and NIO currency separation.
+ * Never performs cross-currency addition; all sums use MoneyMath.add in integer minor units.
+ *
+ * @param {Array<import('../models/schemas').Expense>} expenses - List of expense records
+ * @param {ReadonlyArray<{ id: string|number, name: string }>} [categories=DEFAULT_CATEGORIES] - Category lookup list
+ * @returns {ReadonlyArray<Readonly<{
+ *   categoryId: string|number,
+ *   categoryName: string,
+ *   totalUSDMinor: number,
+ *   totalNIOMinor: number,
+ *   totalUSDMajor: string,
+ *   totalNIOMajor: string,
+ *   usdCount: number,
+ *   nioCount: number,
+ *   count: number
+ * }>>}
+ */
+export function aggregateByCategory(expenses, categories = DEFAULT_CATEGORIES) {
+  if (!Array.isArray(expenses)) {
+    throw new Error('expenses must be an array.');
+  }
+
+  const nameById = new Map();
+  for (const cat of categories || DEFAULT_CATEGORIES) {
+    if (cat && cat.id !== undefined && cat.id !== null) {
+      nameById.set(String(cat.id), cat.name);
+    }
+  }
+
+  const buckets = new Map();
+
+  for (const expense of expenses) {
+    if (!expense || typeof expense !== 'object') {
+      throw new Error('Each expense entry must be a non-null object.');
+    }
+
+    assertIntegerMinor(expense.amount_minor);
+
+    const catId =
+      expense.category_id !== undefined && expense.category_id !== null
+        ? expense.category_id
+        : 7;
+    const key = String(catId);
+
+    if (!buckets.has(key)) {
+      buckets.set(key, {
+        categoryId: catId,
+        categoryName: nameById.get(key) || 'Other',
+        totalUSDMinor: 0,
+        totalNIOMinor: 0,
+        usdCount: 0,
+        nioCount: 0,
+        count: 0,
+      });
+    }
+
+    const bucket = buckets.get(key);
+    if (expense.currency_code === CURRENCIES.USD) {
+      bucket.totalUSDMinor = add(bucket.totalUSDMinor, expense.amount_minor);
+      bucket.usdCount += 1;
+    } else if (expense.currency_code === CURRENCIES.NIO) {
+      bucket.totalNIOMinor = add(bucket.totalNIOMinor, expense.amount_minor);
+      bucket.nioCount += 1;
+    } else {
+      throw new Error(
+        `Unsupported currency_code '${expense.currency_code}'. Expected '${CURRENCIES.USD}' or '${CURRENCIES.NIO}'.`
+      );
+    }
+    bucket.count += 1;
+  }
+
+  const result = Array.from(buckets.values())
+    .sort((a, b) => Number(a.categoryId) - Number(b.categoryId))
+    .map((bucket) =>
+      Object.freeze({
+        ...bucket,
+        totalUSDMajor: toMajorUnits(bucket.totalUSDMinor),
+        totalNIOMajor: toMajorUnits(bucket.totalNIOMinor),
+      })
+    );
+
+  return Object.freeze(result);
+}
+
+/**
  * Domain service for multi-period spending summaries.
  */
 export class SummaryService {
@@ -101,13 +186,37 @@ export class SummaryService {
     const startParam = boundary.startDate;
     const endParam = `${boundary.endDate}T23:59:59.999Z`;
     const expenses = await this.expenseRepository.getByDateRange(startParam, endParam);
-    const totals = aggregateByCurrency(expenses || []);
+    const safeExpenses = expenses || [];
+    const totals = aggregateByCurrency(safeExpenses);
+    const categoryBreakdown = aggregateByCategory(safeExpenses);
 
     return Object.freeze({
       period,
       startDate: boundary.startDate,
       endDate: boundary.endDate,
       ...totals,
+      categoryBreakdown,
+    });
+  }
+
+  /**
+   * Calculates category-based spending totals for an explicit date range with strict USD/NIO separation.
+   *
+   * @param {string} startDate - Inclusive ISO date start
+   * @param {string} endDate - Inclusive ISO date end
+   * @param {ReadonlyArray<{ id: string|number, name: string }>} [categories=DEFAULT_CATEGORIES]
+   * @returns {Promise<Readonly<object>>}
+   */
+  async getCategorySummary(startDate, endDate, categories = DEFAULT_CATEGORIES) {
+    const expenses = (await this.expenseRepository.getByDateRange(startDate, endDate)) || [];
+    const totals = aggregateByCurrency(expenses);
+    const categoryBreakdown = aggregateByCategory(expenses, categories);
+
+    return Object.freeze({
+      startDate,
+      endDate,
+      ...totals,
+      categoryBreakdown,
     });
   }
 

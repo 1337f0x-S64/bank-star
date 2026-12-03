@@ -72,6 +72,7 @@ function ReportsScreenContent({ navigation, vm }) {
     usdFormatted,
     nioFormatted,
     convertedSummary,
+    chartData,
     screenState,
     errorMessage,
     refresh,
@@ -222,6 +223,55 @@ function ReportsScreenContent({ navigation, vm }) {
             USD and NIO subtotals are strictly isolated using exact integer minor-unit arithmetic.
           </Text>
         )}
+
+        {/* Category Breakdown Bar Chart (USD & NIO strictly separated) */}
+        <View style={styles.chartCard} testID="category-bar-chart">
+          <Text style={styles.chartTitle}>Category Spending Breakdown</Text>
+
+          <Text style={styles.chartSectionLabel}>USD by Category</Text>
+          {chartData?.usdBars?.length > 0 ? (
+            chartData.usdBars.map((bar) => (
+              <View
+                key={`usd-bar-${bar.categoryId}`}
+                style={styles.barRow}
+                testID={`usd-bar-${bar.categoryId}`}
+              >
+                <View style={styles.barLabelRow}>
+                  <Text style={styles.barCategoryName}>{bar.categoryName}</Text>
+                  <Text style={styles.barAmount}>{bar.amountFormatted}</Text>
+                </View>
+                <View style={styles.barTrack}>
+                  <View style={[styles.barFillUsd, { width: `${bar.percent}%` }]} />
+                </View>
+              </View>
+            ))
+          ) : (
+            <Text style={styles.chartEmptyText}>No USD expenses in this period.</Text>
+          )}
+
+          <Text style={[styles.chartSectionLabel, styles.chartSectionSpacer]}>
+            NIO by Category
+          </Text>
+          {chartData?.nioBars?.length > 0 ? (
+            chartData.nioBars.map((bar) => (
+              <View
+                key={`nio-bar-${bar.categoryId}`}
+                style={styles.barRow}
+                testID={`nio-bar-${bar.categoryId}`}
+              >
+                <View style={styles.barLabelRow}>
+                  <Text style={styles.barCategoryName}>{bar.categoryName}</Text>
+                  <Text style={styles.barAmount}>{bar.amountFormatted}</Text>
+                </View>
+                <View style={styles.barTrack}>
+                  <View style={[styles.barFillNio, { width: `${bar.percent}%` }]} />
+                </View>
+              </View>
+            ))
+          ) : (
+            <Text style={styles.chartEmptyText}>No NIO expenses in this period.</Text>
+          )}
+        </View>
       </ScrollView>
     </ScreenStateWrapper>
   );
@@ -421,5 +471,69 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontStyle: 'italic',
     marginTop: 4,
+  },
+  chartCard: {
+    backgroundColor: '#1E293B',
+    borderRadius: 14,
+    padding: 16,
+    marginTop: 16,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  chartTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#F8FAFC',
+    marginBottom: 12,
+  },
+  chartSectionLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#94A3B8',
+    textTransform: 'uppercase',
+    marginBottom: 8,
+  },
+  chartSectionSpacer: {
+    marginTop: 14,
+  },
+  barRow: {
+    marginBottom: 10,
+  },
+  barLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  barCategoryName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#E2E8F0',
+  },
+  barAmount: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#F8FAFC',
+  },
+  barTrack: {
+    height: 8,
+    backgroundColor: '#0F172A',
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  barFillUsd: {
+    height: '100%',
+    backgroundColor: '#10B981',
+    borderRadius: 999,
+  },
+  barFillNio: {
+    height: '100%',
+    backgroundColor: '#3B82F6',
+    borderRadius: 999,
+  },
+  chartEmptyText: {
+    fontSize: 12,
+    color: '#64748B',
+    fontStyle: 'italic',
+    marginBottom: 6,
   },
 });
