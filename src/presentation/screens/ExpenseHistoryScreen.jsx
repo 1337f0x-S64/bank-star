@@ -14,6 +14,7 @@ import {
   ActivityIndicator,
   FlatList,
   Modal,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -319,7 +320,8 @@ export default function ExpenseHistoryScreen({ navigation }) {
             <View>
               <Text style={styles.headerTitle}>Expense History</Text>
               <Text style={styles.headerSubtitle}>
-                {vm.expenses.length} {vm.expenses.length === 1 ? 'record' : 'records'} logged
+                {(vm.filteredExpenses ?? vm.expenses).length}{' '}
+                {(vm.filteredExpenses ?? vm.expenses).length === 1 ? 'record' : 'records'} logged
               </Text>
             </View>
 
@@ -335,9 +337,60 @@ export default function ExpenseHistoryScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
+          {/* Preset Category Filter Chip Selector */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterChipsRow}
+            style={styles.filterChipsContainer}
+            testID="category-filter-bar"
+          >
+            <TouchableOpacity
+              style={[
+                styles.filterChip,
+                (vm.selectedCategoryId === null || vm.selectedCategoryId === undefined) &&
+                  styles.filterChipActive,
+              ]}
+              onPress={() => vm.setSelectedCategoryId?.(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Filter by All categories"
+              testID="category-filter-all"
+              activeOpacity={0.75}
+            >
+              <Text
+                style={[
+                  styles.filterChipText,
+                  (vm.selectedCategoryId === null || vm.selectedCategoryId === undefined) &&
+                    styles.filterChipTextActive,
+                ]}
+              >
+                All
+              </Text>
+            </TouchableOpacity>
+
+            {(vm.categories || []).map((cat) => {
+              const isSelected = String(vm.selectedCategoryId) === String(cat.id);
+              return (
+                <TouchableOpacity
+                  key={String(cat.id)}
+                  style={[styles.filterChip, isSelected && styles.filterChipActive]}
+                  onPress={() => vm.setSelectedCategoryId?.(cat.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filter by ${cat.name}`}
+                  testID={`category-filter-${cat.id}`}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[styles.filterChipText, isSelected && styles.filterChipTextActive]}>
+                    {cat.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
           {/* Chronological Expenses FlatList */}
           <FlatList
-            data={vm.expenses}
+            data={vm.filteredExpenses ?? vm.expenses}
             keyExtractor={(item) => String(item.id)}
             renderItem={renderItem}
             contentContainerStyle={styles.listContent}
@@ -410,6 +463,35 @@ const styles = StyleSheet.create({
   outerContainer: {
     flex: 1,
     backgroundColor: '#0F172A',
+  },
+  filterChipsContainer: {
+    flexGrow: 0,
+    marginBottom: 10,
+  },
+  filterChipsRow: {
+    paddingHorizontal: 16,
+    gap: 8,
+    alignItems: 'center',
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#1E293B',
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  filterChipActive: {
+    backgroundColor: '#0A84FF',
+    borderColor: '#38BDF8',
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#94A3B8',
+  },
+  filterChipTextActive: {
+    color: '#FFFFFF',
   },
   content: {
     flex: 1,

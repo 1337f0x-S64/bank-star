@@ -11,7 +11,7 @@
 
 'use strict';
 
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import defaultExpenseService from '../../domain/services/ExpenseService';
 import defaultCategoryRepository from '../../data/repositories/CategoryRepository';
 import { addMinor, toMajorUnits } from '../../domain/calculations/MoneyMath';
@@ -53,6 +53,16 @@ export function useExpensesViewModel({
   const [hasMore, setHasMore] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState(null);
+
+  const filteredExpenses = useMemo(() => {
+    if (selectedCategoryId === null || selectedCategoryId === undefined) {
+      return expenses;
+    }
+    return expenses.filter(
+      (item) => String(item.category_id ?? 7) === String(selectedCategoryId)
+    );
+  }, [expenses, selectedCategoryId]);
 
   const isMountedRef = useRef(true);
   const countRef = useRef(0);
@@ -293,6 +303,9 @@ export function useExpensesViewModel({
 
   return {
     expenses,
+    filteredExpenses,
+    selectedCategoryId,
+    setSelectedCategoryId,
     categories,
     todayTotals,
     screenState,
