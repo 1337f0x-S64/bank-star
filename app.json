@@ -21,7 +21,11 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.bankstar.app"
+      "package": "com.bankstar.app",
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -40,6 +44,12 @@
           "faceIDPermission": "Authenticate to access your encrypted financial data"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "bc337cc7-fc32-47c6-b395-c447f44b674d"
+      }
+    },
+    "owner": "1337f0x"
   }
 }
