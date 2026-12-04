@@ -1,39 +1,107 @@
 /**
  * @file ReportsScreen.jsx
- * @description Reports and analytics screen for periodic spending summaries.
- * @standards SRS Alignment: FR-07, FR-11, FR-34, Section 4.1, Section 7.1
+ * @description Reports and analytics screen presenting daily, weekly, monthly, and yearly
+ *              spending subtotal cards with strict USD/NIO separation and period navigation.
+ * @standards SRS Alignment: FR-07, FR-08, FR-09, FR-10, FR-11, FR-12, FR-34, Section 4.1, Section 7.1
+ * @constitutional-mandates
+ *   1. Reactive MVVM: Pure presentation view bound to useSummaryViewModel; zero direct SQL or repository calls.
+ *   2. Explicit State Machine: Renders Loading, Success, Error, and Offline via ScreenStateWrapper.
+ *   3. Currency Isolation: Displays separate Large USD and Large NIO subtotal cards.
  */
 
-import React, { useState } from 'react';
+import React, { useCallback } from 'react';
 import {
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import ScreenStateWrapper from '../components/ScreenStateWrapper';
-import { VIEW_STATES, PERIOD_TYPES } from '../../domain/models/schemas';
+import { useSummaryViewModel } from '../viewmodels/useSummaryViewModel';
+import { PERIOD_TYPES } from '../../domain/models/schemas';
+
+const PERIOD_OPTIONS = [
+  { key: PERIOD_TYPES.DAILY, label: 'Day' },
+  { key: PERIOD_TYPES.WEEKLY, label: 'Week' },
+  { key: PERIOD_TYPES.MONTHLY, label: 'Month' },
+  { key: PERIOD_TYPES.YEARLY, label: 'Year' },
+];
 
 /**
- * ReportsScreen - Period Summaries
+ * ReportsScreen - Multi-period spending subtotals and navigation
  *
  * @param {object} props
- * @param {object} props.navigation - Navigation prop
+ * @param {object} props.navigation - React Navigation prop
+ * @param {object|null} [props.activeExchangeRate] - Optional saved ExchangeRate for combined display
+ * @param {object} [props.viewModel] - Optional injected ViewModel for testing
+ * @returns {React.ReactElement}
  */
-export default function ReportsScreen({ navigation }) {
-  const [screenState, setScreenState] = useState(VIEW_STATES.SUCCESS);
-  const [activePeriod, setActivePeriod] = useState(PERIOD_TYPES.DAILY);
+export default function ReportsScreen({
+  navigation,
+  activeExchangeRate = null,
+  viewModel = null,
+}) {
+  if (viewModel) {
+    return <ReportsScreenContent navigation={navigation} vm={viewModel} />;
+  }
+  return (
+    <ReportsScreenWithViewModel
+      navigation={navigation}
+      activeExchangeRate={activeExchangeRate}
+    />
+  );
+}
+
+function ReportsScreenWithViewModel({ navigation, activeExchangeRate }) {
+  const vm = useSummaryViewModel({ activeExchangeRate });
+  return <ReportsScreenContent navigation={navigation} vm={vm} />;
+}
+
+function ReportsScreenContent({ navigation, vm }) {
+
+  const {
+    activePeriod,
+    setActivePeriod,
+    dateRangeLabel,
+    goToPreviousPeriod,
+    goToNextPeriod,
+    goToCurrentPeriod,
+    summary,
+    usdFormatted,
+    nioFormatted,
+    convertedSummary,
+    chartData,
+    screenState,
+    errorMessage,
+    refresh,
+  } = vm;
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+      Promise.resolve().then(() => {
+        if (isActive && typeof refresh === 'function') {
+          refresh();
+        }
+      });
+      return () => {
+        isActive = false;
+      };
+    }, [refresh])
+  );
 
   return (
     <ScreenStateWrapper
       state={screenState}
       loadingLabel="Aggregating period summaries..."
       errorMessage="Failed to generate reports."
-      errorDetails="Calculation engine error on summary aggregation."
-      onRetry={() => setScreenState(VIEW_STATES.SUCCESS)}
+      errorDetails={errorMessage || 'Calculation engine error on summary aggregation.'}
+      onRetry={refresh}
       offlineMessage="Offline Mode: Calculations running on local integer math."
     >
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Spending Reports</Text>
           <TouchableOpacity
@@ -41,81 +109,170 @@ export default function ReportsScreen({ navigation }) {
             onPress={() => navigation.goBack()}
             accessibilityRole="button"
             accessibilityLabel="Back to Dashboard"
+            testID="reports-back-button"
           >
             <Text style={styles.backButtonText}>← Back</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Period Selector Tabs */}
-        <View style={styles.periodTabs}>
-          {Object.values(PERIOD_TYPES).map((period) => (
-            <TouchableOpacity
-              key={period}
-              style={[
-                styles.periodTab,
-                activePeriod === period && styles.periodTabActive,
-              ]}
-              onPress={() => setActivePeriod(period)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activePeriod === period }}
-            >
-              <Text
-                style={[
-                  styles.periodTabText,
-                  activePeriod === period && styles.periodTabTextActive,
-                ]}
-              >
-                {period}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Dual Subtotals */}
-        <View style={styles.reportCard}>
-          <Text style={styles.reportPeriodTitle}>
-            Summary for {activePeriod.toUpperCase()}
-          </Text>
-          <View style={styles.divider} />
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>USD Total:</Text>
-            <Text style={styles.summaryValueUSD}>$0.00</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>NIO Total:</Text>
-            <Text style={styles.summaryValueNIO}>C$0.00</Text>
-          </View>
-          <Text style={styles.disclaimerText}>
-            Dual currencies are kept strictly isolated without arbitrary conversion.
-          </Text>
-        </View>
-
-        {/* State Machine Testing Controls */}
-        <View style={styles.stateControlsCard}>
-          <Text style={styles.stateControlsTitle}>ScreenStateWrapper Controls (Testing):</Text>
-          <View style={styles.stateButtonsRow}>
-            {Object.values(VIEW_STATES).map((st) => (
+        {/* Period Toggle Segment Control (Day, Week, Month, Year) */}
+        <View style={styles.periodTabs} testID="period-segment-control">
+          {PERIOD_OPTIONS.map((option) => {
+            const isSelected = activePeriod === option.key;
+            return (
               <TouchableOpacity
-                key={st}
-                style={[
-                  styles.statePill,
-                  screenState === st && styles.statePillActive,
-                ]}
-                onPress={() => setScreenState(st)}
+                key={option.key}
+                style={[styles.periodTab, isSelected && styles.periodTabActive]}
+                onPress={() => setActivePeriod(option.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`Show ${option.label} summary`}
+                testID={`period-tab-${option.key}`}
               >
-                <Text
-                  style={[
-                    styles.statePillText,
-                    screenState === st && styles.statePillTextActive,
-                  ]}
-                >
-                  {st}
+                <Text style={[styles.periodTabText, isSelected && styles.periodTabTextActive]}>
+                  {option.label}
                 </Text>
               </TouchableOpacity>
-            ))}
+            );
+          })}
+        </View>
+
+        {/* Date Stepper & Range Header */}
+        <View style={styles.stepperCard}>
+          <TouchableOpacity
+            style={styles.stepperButton}
+            onPress={goToPreviousPeriod}
+            accessibilityRole="button"
+            accessibilityLabel="Previous period"
+            testID="prev-period-button"
+          >
+            <Text style={styles.stepperButtonText}>← Prev</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.dateHeaderContainer}
+            onPress={goToCurrentPeriod}
+            accessibilityRole="button"
+            accessibilityLabel="Jump to current period"
+            testID="date-range-header-button"
+          >
+            <Text style={styles.dateRangeText} testID="date-range-header">
+              {dateRangeLabel || 'Loading period...'}
+            </Text>
+            <Text style={styles.periodBadgeText}>
+              {activePeriod.toUpperCase()} • {summary.count || 0} entries
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.stepperButton}
+            onPress={goToNextPeriod}
+            accessibilityRole="button"
+            accessibilityLabel="Next period"
+            testID="next-period-button"
+          >
+            <Text style={styles.stepperButtonText}>Next →</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Dual Summary Cards: Large USD Card & Large NIO Card */}
+        <View style={styles.cardsContainer}>
+          <View style={[styles.currencyCard, styles.usdCard]} testID="usd-summary-card">
+            <View style={styles.cardHeaderRow}>
+              <Text style={styles.usdBadge}>USD</Text>
+              <Text style={styles.entryCountText} testID="usd-entry-count">
+                {summary.usdCount || 0} {summary.usdCount === 1 ? 'expense' : 'expenses'}
+              </Text>
+            </View>
+            <Text style={styles.usdAmountText} testID="usd-subtotal-amount">
+              {usdFormatted}
+            </Text>
+            <Text style={styles.cardSubtitle}>US Dollars Subtotal</Text>
+          </View>
+
+          <View style={[styles.currencyCard, styles.nioCard]} testID="nio-summary-card">
+            <View style={styles.cardHeaderRow}>
+              <Text style={styles.nioBadge}>NIO</Text>
+              <Text style={styles.entryCountText} testID="nio-entry-count">
+                {summary.nioCount || 0} {summary.nioCount === 1 ? 'expense' : 'expenses'}
+              </Text>
+            </View>
+            <Text style={styles.nioAmountText} testID="nio-subtotal-amount">
+              {nioFormatted}
+            </Text>
+            <Text style={styles.cardSubtitle}>Nicaraguan Córdobas Subtotal</Text>
           </View>
         </View>
-      </View>
+
+        {/* Optional Converted Combined Total (only rendered if active exchange rate is saved) */}
+        {convertedSummary ? (
+          <View style={styles.convertedCard} testID="converted-combined-card">
+            <Text style={styles.convertedTitle}>
+              Estimated Combined Total ({convertedSummary.targetCurrency})
+            </Text>
+            <Text style={styles.convertedAmount} testID="converted-combined-amount">
+              {convertedSummary.combinedFormatted}
+            </Text>
+            <Text style={styles.convertedMeta} testID="converted-rate-label">
+              Rate: {convertedSummary.rateLabel}
+              {convertedSummary.effectiveAt ? ` • Saved ${convertedSummary.effectiveAt}` : ''}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.disclaimerText} testID="currency-isolation-note">
+            USD and NIO subtotals are strictly isolated using exact integer minor-unit arithmetic.
+          </Text>
+        )}
+
+        {/* Category Breakdown Bar Chart (USD & NIO strictly separated) */}
+        <View style={styles.chartCard} testID="category-bar-chart">
+          <Text style={styles.chartTitle}>Category Spending Breakdown</Text>
+
+          <Text style={styles.chartSectionLabel}>USD by Category</Text>
+          {chartData?.usdBars?.length > 0 ? (
+            chartData.usdBars.map((bar) => (
+              <View
+                key={`usd-bar-${bar.categoryId}`}
+                style={styles.barRow}
+                testID={`usd-bar-${bar.categoryId}`}
+              >
+                <View style={styles.barLabelRow}>
+                  <Text style={styles.barCategoryName}>{bar.categoryName}</Text>
+                  <Text style={styles.barAmount}>{bar.amountFormatted}</Text>
+                </View>
+                <View style={styles.barTrack}>
+                  <View style={[styles.barFillUsd, { width: `${bar.percent}%` }]} />
+                </View>
+              </View>
+            ))
+          ) : (
+            <Text style={styles.chartEmptyText}>No USD expenses in this period.</Text>
+          )}
+
+          <Text style={[styles.chartSectionLabel, styles.chartSectionSpacer]}>
+            NIO by Category
+          </Text>
+          {chartData?.nioBars?.length > 0 ? (
+            chartData.nioBars.map((bar) => (
+              <View
+                key={`nio-bar-${bar.categoryId}`}
+                style={styles.barRow}
+                testID={`nio-bar-${bar.categoryId}`}
+              >
+                <View style={styles.barLabelRow}>
+                  <Text style={styles.barCategoryName}>{bar.categoryName}</Text>
+                  <Text style={styles.barAmount}>{bar.amountFormatted}</Text>
+                </View>
+                <View style={styles.barTrack}>
+                  <View style={[styles.barFillNio, { width: `${bar.percent}%` }]} />
+                </View>
+              </View>
+            ))
+          ) : (
+            <Text style={styles.chartEmptyText}>No NIO expenses in this period.</Text>
+          )}
+        </View>
+      </ScrollView>
     </ScreenStateWrapper>
   );
 }
@@ -123,15 +280,16 @@ export default function ReportsScreen({ navigation }) {
 const styles = StyleSheet.create({
   content: {
     paddingVertical: 12,
+    paddingBottom: 28,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 16,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '700',
     color: '#F8FAFC',
   },
@@ -153,13 +311,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E293B',
     borderRadius: 10,
     padding: 4,
-    marginBottom: 20,
+    marginBottom: 16,
     borderWidth: 1,
     borderColor: '#334155',
   },
   periodTab: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 10,
     alignItems: 'center',
     borderRadius: 8,
   },
@@ -167,99 +325,215 @@ const styles = StyleSheet.create({
     backgroundColor: '#0A84FF',
   },
   periodTabText: {
-    fontSize: 12,
+    fontSize: 13,
     color: '#94A3B8',
     fontWeight: '600',
-    textTransform: 'capitalize',
   },
   periodTabTextActive: {
     color: '#FFFFFF',
   },
-  reportCard: {
+  stepperCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: '#1E293B',
-    borderRadius: 14,
-    padding: 20,
-    marginBottom: 24,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
     borderWidth: 1,
     borderColor: '#334155',
   },
-  reportPeriodTitle: {
-    fontSize: 16,
+  stepperButton: {
+    backgroundColor: '#0F172A',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  stepperButtonText: {
+    color: '#38BDF8',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  dateHeaderContainer: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
+  dateRangeText: {
+    fontSize: 14,
     fontWeight: '700',
     color: '#F8FAFC',
-    marginBottom: 8,
+    textAlign: 'center',
   },
-  divider: {
-    height: 1,
-    backgroundColor: '#334155',
-    marginVertical: 12,
+  periodBadgeText: {
+    fontSize: 11,
+    color: '#94A3B8',
+    marginTop: 4,
+    fontWeight: '600',
   },
-  summaryRow: {
+  cardsContainer: {
+    gap: 14,
+    marginBottom: 16,
+  },
+  currencyCard: {
+    backgroundColor: '#1E293B',
+    borderRadius: 14,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  usdCard: {
+    borderLeftWidth: 4,
+    borderLeftColor: '#34D399',
+  },
+  nioCard: {
+    borderLeftWidth: 4,
+    borderLeftColor: '#60A5FA',
+  },
+  cardHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 10,
   },
-  summaryLabel: {
-    fontSize: 14,
+  usdBadge: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#34D399',
+    backgroundColor: 'rgba(52, 211, 153, 0.14)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  nioBadge: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#60A5FA',
+    backgroundColor: 'rgba(96, 165, 250, 0.14)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  entryCountText: {
+    fontSize: 12,
     color: '#94A3B8',
     fontWeight: '500',
   },
-  summaryValueUSD: {
-    fontSize: 18,
-    fontWeight: '700',
+  usdAmountText: {
+    fontSize: 32,
+    fontWeight: '800',
     color: '#34D399',
+    marginBottom: 4,
   },
-  summaryValueNIO: {
-    fontSize: 18,
-    fontWeight: '700',
+  nioAmountText: {
+    fontSize: 32,
+    fontWeight: '800',
     color: '#60A5FA',
+    marginBottom: 4,
   },
-  disclaimerText: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 8,
-    fontStyle: 'italic',
-  },
-  stateControlsCard: {
-    backgroundColor: '#0F172A',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#334155',
-    alignItems: 'center',
-  },
-  stateControlsTitle: {
+  cardSubtitle: {
     fontSize: 12,
-    color: '#64748B',
-    fontWeight: '600',
-    marginBottom: 10,
+    color: '#94A3B8',
+    fontWeight: '500',
   },
-  stateButtonsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  statePill: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+  convertedCard: {
     backgroundColor: '#1E293B',
+    borderRadius: 12,
+    padding: 16,
     borderWidth: 1,
     borderColor: '#475569',
+    alignItems: 'center',
   },
-  statePillActive: {
-    backgroundColor: '#0A84FF',
-    borderColor: '#0A84FF',
+  convertedTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#CBD5E1',
+    marginBottom: 4,
   },
-  statePillText: {
+  convertedAmount: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#FBBF24',
+    marginBottom: 4,
+  },
+  convertedMeta: {
     fontSize: 11,
     color: '#94A3B8',
-    fontWeight: '600',
-    textTransform: 'uppercase',
+    textAlign: 'center',
   },
-  statePillTextActive: {
-    color: '#FFFFFF',
+  disclaimerText: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    fontStyle: 'italic',
+    marginTop: 4,
+  },
+  chartCard: {
+    backgroundColor: '#1E293B',
+    borderRadius: 14,
+    padding: 16,
+    marginTop: 16,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  chartTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#F8FAFC',
+    marginBottom: 12,
+  },
+  chartSectionLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#94A3B8',
+    textTransform: 'uppercase',
+    marginBottom: 8,
+  },
+  chartSectionSpacer: {
+    marginTop: 14,
+  },
+  barRow: {
+    marginBottom: 10,
+  },
+  barLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  barCategoryName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#E2E8F0',
+  },
+  barAmount: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#F8FAFC',
+  },
+  barTrack: {
+    height: 8,
+    backgroundColor: '#0F172A',
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  barFillUsd: {
+    height: '100%',
+    backgroundColor: '#10B981',
+    borderRadius: 999,
+  },
+  barFillNio: {
+    height: '100%',
+    backgroundColor: '#3B82F6',
+    borderRadius: 999,
+  },
+  chartEmptyText: {
+    fontSize: 12,
+    color: '#64748B',
+    fontStyle: 'italic',
+    marginBottom: 6,
   },
 });

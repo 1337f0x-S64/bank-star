@@ -1,16 +1,30 @@
 /**
  * @file AppNavigator.jsx
- * @description Root navigation container and hierarchy for BankStar PFM.
- * @standards SRS Alignment: FR-34, Section 4.1, Section 7.1
+ * @description Root navigation container and hierarchy for BankStar PFM,
+ *              enforcing biometric gating on launch and foreground resume via AppLifecycleProvider.
+ * @standards SRS Alignment: FR-23, FR-29, FR-34, NFR-08, TC-10, Section 4.1, Section 4.2, Section 7.1
+ * @constitutional-mandates
+ *   1. Single Root Listener: Consumes AppLifecycleProvider (mounting one if standalone) with zero duplicate listeners.
+ *   2. Root Authentication Gate: BiometricGate renders as a non-dismissible fullScreenModal on launch and foreground resume.
  */
 
-import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useRef } from 'react';
+import { View } from 'react-native';
+import {
+  NavigationContainer,
+  useNavigationContainerRef,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
+import {
+  AppLifecycleProvider,
+  useAppLifecycle,
+  useOptionalAppLifecycle,
+} from '../context/AppLifecycleContext';
 import BiometricGateScreen from '../screens/BiometricGateScreen';
 import DashboardScreen from '../screens/DashboardScreen';
 import ExpenseHistoryScreen from '../screens/ExpenseHistoryScreen';
+import AddEditExpenseScreen from '../screens/AddEditExpenseScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 import ConverterScreen from '../screens/ConverterScreen';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -33,16 +47,40 @@ const screenOptions = {
   },
 };
 
-/**
- * Main application navigation component.
- *
- * @returns {React.ReactElement}
- */
-export default function AppNavigator() {
+function AppNavigatorContent() {
+  const navigationRef = useNavigationContainerRef();
+  const {
+    resumeCount,
+    isSessionLocked,
+    biometricLockEnabled,
+    isSettingsHydrated,
+  } = useAppLifecycle();
+  const lastHandledResumeRef = useRef(resumeCount);
+
+  useEffect(() => {
+    if (resumeCount <= lastHandledResumeRef.current) {
+      return;
+    }
+    lastHandledResumeRef.current = resumeCount;
+
+    if (biometricLockEnabled && isSessionLocked && navigationRef.isReady()) {
+      const currentRoute = navigationRef.getCurrentRoute();
+      if (currentRoute && currentRoute.name !== 'BiometricGate') {
+        navigationRef.navigate('BiometricGate', {
+          reason: 'foreground_resume',
+        });
+      }
+    }
+  }, [resumeCount, isSessionLocked, biometricLockEnabled, navigationRef]);
+
+  if (!isSettingsHydrated) {
+    return <View style={{ flex: 1, backgroundColor: '#0F172A' }} />;
+  }
+
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
-        initialRouteName="BiometricGate"
+        initialRouteName={biometricLockEnabled ? 'BiometricGate' : 'Dashboard'}
         screenOptions={screenOptions}
       >
         <Stack.Screen
@@ -51,6 +89,8 @@ export default function AppNavigator() {
           options={{
             headerShown: false,
             title: 'Security Gate',
+            presentation: 'fullScreenModal',
+            gestureEnabled: false,
           }}
         />
         <Stack.Screen
@@ -66,6 +106,14 @@ export default function AppNavigator() {
           component={ExpenseHistoryScreen}
           options={{
             title: 'Expense History',
+          }}
+        />
+        <Stack.Screen
+          name="AddEditExpense"
+          component={AddEditExpenseScreen}
+          options={{
+            title: 'Add Expense',
+            presentation: 'modal',
           }}
         />
         <Stack.Screen
@@ -91,5 +139,25 @@ export default function AppNavigator() {
         />
       </Stack.Navigator>
     </NavigationContainer>
+  );
+}
+
+/**
+ * Main application navigation component.
+ * Automatically mounts AppLifecycleProvider if rendered standalone outside App.tsx.
+ *
+ * @returns {React.ReactElement}
+ */
+export default function AppNavigator() {
+  const existingLifecycle = useOptionalAppLifecycle();
+
+  if (existingLifecycle) {
+    return <AppNavigatorContent />;
+  }
+
+  return (
+    <AppLifecycleProvider>
+      <AppNavigatorContent />
+    </AppLifecycleProvider>
   );
 }
