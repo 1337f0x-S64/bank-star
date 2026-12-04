@@ -47,6 +47,8 @@ describe('SettingsScreen (Issue #18: FR-23, NFR-03)', () => {
       errorMessage: null,
       setPreferredCurrency: jest.fn().mockResolvedValue(true),
       toggleBiometricLock: jest.fn().mockResolvedValue(true),
+      loadDummyData: jest.fn().mockResolvedValue(true),
+      clearDummyData: jest.fn().mockResolvedValue(true),
       refresh: jest.fn().mockResolvedValue(),
     };
   });
@@ -117,6 +119,31 @@ describe('SettingsScreen (Issue #18: FR-23, NFR-03)', () => {
     });
 
     expect(mockViewModel.toggleBiometricLock).toHaveBeenCalledWith(false);
+
+    act(() => {
+      tree.unmount();
+    });
+  });
+
+  it('invokes loadDummyData and clearDummyData when demo data buttons are pressed', async () => {
+    let tree;
+    await act(async () => {
+      tree = renderer.create(
+        <SettingsScreen navigation={mockNavigation} viewModel={mockViewModel} />
+      );
+    });
+
+    const loadBtn = tree.root.findByProps({ testID: 'load-dummy-data-button' });
+    await act(async () => {
+      await loadBtn.props.onPress();
+    });
+    expect(mockViewModel.loadDummyData).toHaveBeenCalledTimes(1);
+
+    const clearBtn = tree.root.findByProps({ testID: 'clear-dummy-data-button' });
+    await act(async () => {
+      await clearBtn.props.onPress();
+    });
+    expect(mockViewModel.clearDummyData).toHaveBeenCalledTimes(1);
 
     act(() => {
       tree.unmount();

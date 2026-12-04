@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import defaultAppSettingsRepository from '../../data/repositories/AppSettingsRepository';
 import defaultSqlCipherClient from '../../data/database/SqlCipherClient';
+import defaultDummyDataSeeder from '../../data/seed/DummyDataSeeder';
 import { useOptionalAppLifecycle } from '../context/AppLifecycleContext';
 import { CURRENCIES, VIEW_STATES } from '../../domain/models/schemas';
 
@@ -24,6 +25,7 @@ import { CURRENCIES, VIEW_STATES } from '../../domain/models/schemas';
  * @param {object} [options]
  * @param {object} [options.settingsRepository=defaultAppSettingsRepository]
  * @param {object} [options.dbClient=defaultSqlCipherClient]
+ * @param {object} [options.dummyDataSeeder=defaultDummyDataSeeder]
  * @returns {{
  *   preferredCurrency: 'USD' | 'NIO',
  *   biometricLockEnabled: boolean,
@@ -36,12 +38,15 @@ import { CURRENCIES, VIEW_STATES } from '../../domain/models/schemas';
  *   errorMessage: string|null,
  *   setPreferredCurrency: (currency: 'USD' | 'NIO') => Promise<boolean>,
  *   toggleBiometricLock: (enabled?: boolean) => Promise<boolean>,
+ *   loadDummyData: () => Promise<boolean>,
+ *   clearDummyData: () => Promise<boolean>,
  *   refresh: () => Promise<void>,
  * }}
  */
 export function useSettingsViewModel({
   settingsRepository = defaultAppSettingsRepository,
   dbClient = defaultSqlCipherClient,
+  dummyDataSeeder = defaultDummyDataSeeder,
 } = {}) {
   const lifecycle = useOptionalAppLifecycle();
 
@@ -229,6 +234,72 @@ export function useSettingsViewModel({
     [biometricLockEnabled, lifecycle, settingsRepository]
   );
 
+  /**
+   * Loads curated dummy USD/NIO expenses and cached exchange rate into SQLCipher.
+   *
+   * @returns {Promise<boolean>}
+   */
+  const loadDummyData = useCallback(async () => {
+    setIsSaving(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    try {
+      const result = await dummyDataSeeder.seedDummyData();
+      if (!isMountedRef.current) return true;
+      const inserted = result?.insertedCount ?? 0;
+      setStatusMessage(
+        inserted > 0
+          ? `Loaded ${inserted} sample expenses and USD/NIO rate.`
+          : 'Sample dummy data is already loaded.'
+      );
+      return true;
+    } catch (err) {
+      if (!isMountedRef.current) return false;
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Failed to load sample dummy data.'
+      );
+      return false;
+    } finally {
+      if (isMountedRef.current) {
+        setIsSaving(false);
+      }
+    }
+  }, [dummyDataSeeder]);
+
+  /**
+   * Removes only seeded dummy data records, preserving user-entered expenses.
+   *
+   * @returns {Promise<boolean>}
+   */
+  const clearDummyData = useCallback(async () => {
+    setIsSaving(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    try {
+      const result = await dummyDataSeeder.clearDummyData();
+      if (!isMountedRef.current) return true;
+      const deleted = result?.deletedCount ?? 0;
+      setStatusMessage(
+        deleted > 0
+          ? `Cleared ${deleted} sample expenses.`
+          : 'No sample dummy data to clear.'
+      );
+      return true;
+    } catch (err) {
+      if (!isMountedRef.current) return false;
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Failed to clear sample dummy data.'
+      );
+      return false;
+    } finally {
+      if (isMountedRef.current) {
+        setIsSaving(false);
+      }
+    }
+  }, [dummyDataSeeder]);
+
   return {
     preferredCurrency,
     biometricLockEnabled,
@@ -241,6 +312,8 @@ export function useSettingsViewModel({
     errorMessage,
     setPreferredCurrency,
     toggleBiometricLock,
+    loadDummyData,
+    clearDummyData,
     refresh,
   };
 }

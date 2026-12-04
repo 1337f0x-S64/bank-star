@@ -13,7 +13,7 @@
 
 import defaultExchangeRateRepository from '../../data/repositories/ExchangeRateRepository';
 import { CURRENCIES, isValidIsoDate } from '../models/schemas';
-import { assertIntegerMinor, toMajorUnits } from '../calculations/MoneyMath';
+import { add, assertIntegerMinor, toMajorUnits } from '../calculations/MoneyMath';
 
 const SUPPORTED_CURRENCIES = Object.values(CURRENCIES);
 
@@ -21,6 +21,7 @@ const SUPPORTED_CURRENCIES = Object.values(CURRENCIES);
  * Default threshold after which a cached exchange rate timestamp is considered stale (24 hours).
  */
 export const DEFAULT_STALE_THRESHOLD_MS = 24 * 60 * 60 * 1000;
+export const DEFAULT_FALLBACK_USD_TO_NIO_RATE = 36.5;
 
 /**
  * Validates that a currency code is supported ('USD' or 'NIO').
@@ -222,6 +223,91 @@ export function convertBidirectional(
     rate: 1 / usdToNioRate,
     timestamp: timestamp || null,
     isStale: stale,
+  });
+}
+
+/**
+ * Combines separated USD and NIO integer minor-unit totals into overall combined totals
+ * in both USD and NIO using an explicit exchange rate.
+ * Strictly enforces integer minor-unit arithmetic with zero floating-point drift.
+ *
+ * @param {number} usdMinor - Non-negative integer USD cents
+ * @param {number} nioMinor - Non-negative integer NIO centavos
+ * @param {object|null} exchangeRate - { rate, from_currency, to_currency, effective_at, isFallback? }
+ * @returns {Readonly<{
+ *   targetCurrency: 'USD'|'NIO',
+ *   combinedMinor: number,
+ *   combinedFormatted: string,
+ *   totalUSDMinor: number,
+ *   totalUSDFormatted: string,
+ *   totalNIOMinor: number,
+ *   totalNIOFormatted: string,
+ *   rateLabel: string,
+ *   effectiveAt: string|null,
+ *   isFallback: boolean,
+ * }>|null}
+ */
+export function combineDualCurrencyTotals(usdMinor, nioMinor, exchangeRate) {
+  assertIntegerMinor(usdMinor);
+  assertIntegerMinor(nioMinor);
+
+  if (
+    !exchangeRate ||
+    typeof exchangeRate.rate !== 'number' ||
+    !Number.isFinite(exchangeRate.rate) ||
+    exchangeRate.rate <= 0
+  ) {
+    return null;
+  }
+
+  const fromCurrency = exchangeRate.from_currency || exchangeRate.fromCurrency;
+  const toCurrency = exchangeRate.to_currency || exchangeRate.toCurrency;
+  const effectiveAt = exchangeRate.effective_at || exchangeRate.effectiveAt || null;
+  const rate = exchangeRate.rate;
+
+  let canonicalUsdToNioRate;
+  if (fromCurrency === CURRENCIES.USD && toCurrency === CURRENCIES.NIO) {
+    canonicalUsdToNioRate = rate;
+  } else if (fromCurrency === CURRENCIES.NIO && toCurrency === CURRENCIES.USD) {
+    canonicalUsdToNioRate = 1 / rate;
+  } else {
+    return null;
+  }
+
+  const usdToNio = convertBidirectional(
+    usdMinor,
+    CURRENCIES.USD,
+    CURRENCIES.NIO,
+    canonicalUsdToNioRate,
+    effectiveAt
+  );
+  const nioToUsd = convertBidirectional(
+    nioMinor,
+    CURRENCIES.NIO,
+    CURRENCIES.USD,
+    canonicalUsdToNioRate,
+    effectiveAt
+  );
+
+  const totalCombinedNIOMinor = add(nioMinor, usdToNio.convertedMinor);
+  const totalCombinedUSDMinor = add(usdMinor, nioToUsd.convertedMinor);
+  const isUsdToNioPrimary = fromCurrency === CURRENCIES.USD && toCurrency === CURRENCIES.NIO;
+
+  return Object.freeze({
+    targetCurrency: isUsdToNioPrimary ? CURRENCIES.NIO : CURRENCIES.USD,
+    combinedMinor: isUsdToNioPrimary ? totalCombinedNIOMinor : totalCombinedUSDMinor,
+    combinedFormatted: isUsdToNioPrimary
+      ? `C$${toMajorUnits(totalCombinedNIOMinor)}`
+      : `$${toMajorUnits(totalCombinedUSDMinor)}`,
+    totalUSDMinor: totalCombinedUSDMinor,
+    totalUSDFormatted: `$${toMajorUnits(totalCombinedUSDMinor)}`,
+    totalNIOMinor: totalCombinedNIOMinor,
+    totalNIOFormatted: `C$${toMajorUnits(totalCombinedNIOMinor)}`,
+    rateLabel: isUsdToNioPrimary
+      ? `1 USD = ${rate.toFixed(2)} NIO`
+      : `1 NIO = ${rate.toFixed(4)} USD`,
+    effectiveAt,
+    isFallback: Boolean(exchangeRate.isFallback),
   });
 }
 

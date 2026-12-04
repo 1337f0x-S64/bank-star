@@ -196,6 +196,14 @@ describe('Issue #21: Preset Category Filtering & Bar Chart', () => {
         { categoryId: 1, categoryName: 'Food', amountMinor: 5000, amountFormatted: 'C$50.00', percent: 50 },
         { categoryId: 2, categoryName: 'Transportation', amountMinor: 10000, amountFormatted: 'C$100.00', percent: 100 },
       ]);
+      expect(latestVm.chartData.overallBars).toHaveLength(2);
+      expect(latestVm.chartData.overallBars[0]).toMatchObject({
+        categoryId: 1,
+        categoryName: 'Food',
+        amountMinor: 1137,
+        amountFormatted: '$11.37',
+        percent: 100,
+      });
 
       await act(async () => {
         tree.unmount();
@@ -217,6 +225,7 @@ describe('Issue #21: Preset Category Filtering & Bar Chart', () => {
         chartData: {
           usdBars: [{ categoryId: 1, categoryName: 'Food', amountMinor: 1000, amountFormatted: '$10.00', percent: 100 }],
           nioBars: [{ categoryId: 2, categoryName: 'Transportation', amountMinor: 5000, amountFormatted: 'C$50.00', percent: 100 }],
+          overallBars: [{ categoryId: 1, categoryName: 'Food', amountMinor: 1000, amountFormatted: '$10.00', altFormatted: 'C$365.00', percent: 100 }],
         },
         screenState: VIEW_STATES.SUCCESS,
         errorMessage: null,
@@ -231,6 +240,8 @@ describe('Issue #21: Preset Category Filtering & Bar Chart', () => {
       });
 
       expect(tree.root.findByProps({ testID: 'category-bar-chart' })).toBeTruthy();
+      expect(tree.root.findByProps({ testID: 'overall-category-section' })).toBeTruthy();
+      expect(tree.root.findByProps({ testID: 'overall-bar-1' })).toBeTruthy();
       expect(tree.root.findByProps({ testID: 'usd-bar-1' })).toBeTruthy();
       expect(tree.root.findByProps({ testID: 'nio-bar-2' })).toBeTruthy();
 

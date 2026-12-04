@@ -22,6 +22,7 @@ import ScreenStateWrapper from '../components/ScreenStateWrapper';
 import { useAuthViewModel } from '../viewmodels/useAuthViewModel';
 import { useOptionalAppLifecycle } from '../context/AppLifecycleContext';
 import { VIEW_STATES } from '../../domain/models/schemas';
+import { COLORS, RADII, SHADOWS } from '../theme/theme';
 
 /**
  * BiometricGateScreen - Root Authentication Gate
@@ -67,12 +68,9 @@ function BiometricGateContent({ navigation, route, vm }) {
 
   const {
     isUnlocked,
-    isHardwareAvailable,
-    isEnrolled,
     authError,
     fallbackActive,
     isAuthenticating,
-    isCheckingCapabilities,
     screenState,
     setScreenState,
     checkBiometrics,
@@ -172,35 +170,6 @@ function BiometricGateContent({ navigation, route, vm }) {
           </View>
         ) : null}
 
-        {/* Hardware & Enrollment Status Indicators */}
-        <View style={styles.statusPillsRow} testID="biometric-status-pills">
-          <View
-            style={[
-              styles.statusPill,
-              isHardwareAvailable ? styles.statusPillReady : styles.statusPillFallback,
-            ]}
-          >
-            <Text style={styles.statusPillLabel}>
-              {isCheckingCapabilities
-                ? 'Checking Sensor…'
-                : isHardwareAvailable
-                ? 'Sensor: Ready'
-                : 'Sensor: Unavailable'}
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.statusPill,
-              isEnrolled ? styles.statusPillReady : styles.statusPillFallback,
-            ]}
-          >
-            <Text style={styles.statusPillLabel}>
-              {isEnrolled ? 'Biometrics: Enrolled' : 'Biometrics: Not Enrolled'}
-            </Text>
-          </View>
-        </View>
-
         {/* Vault & FR-25 Privacy Disclosure Card */}
         <View style={styles.infoCard}>
           <Text style={styles.infoTitle}>Protected Financial Vault</Text>
@@ -232,7 +201,7 @@ function BiometricGateContent({ navigation, route, vm }) {
           activeOpacity={0.8}
         >
           {isAuthenticating ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color={COLORS.voltText} />
           ) : (
             <Text style={styles.primaryButtonText}>Unlock with Biometrics</Text>
           )}
@@ -296,34 +265,6 @@ function BiometricGateContent({ navigation, route, vm }) {
             </View>
           </View>
         ) : null}
-
-        {/* State Machine Testing Controls */}
-        <View style={styles.stateControlsCard}>
-          <Text style={styles.stateControlsTitle}>
-            ScreenStateWrapper Controls (Testing):
-          </Text>
-          <View style={styles.stateButtonsRow}>
-            {Object.values(VIEW_STATES).map((st) => (
-              <TouchableOpacity
-                key={st}
-                style={[
-                  styles.statePill,
-                  screenState === st && styles.statePillActive,
-                ]}
-                onPress={() => setScreenState?.(st)}
-              >
-                <Text
-                  style={[
-                    styles.statePillText,
-                    screenState === st && styles.statePillTextActive,
-                  ]}
-                >
-                  {st}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
       </View>
     </ScreenStateWrapper>
   );
@@ -335,242 +276,176 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
   },
   iconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#1E293B',
-    borderWidth: 2,
-    borderColor: '#38BDF8',
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    backgroundColor: COLORS.obsidian,
+    borderWidth: 3,
+    borderColor: COLORS.volt,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
+    ...SHADOWS.hero,
   },
   iconText: {
-    fontSize: 36,
+    fontSize: 34,
   },
   title: {
     fontSize: 26,
     fontWeight: '800',
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     marginBottom: 6,
   },
   subtitle: {
     fontSize: 14,
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
     marginBottom: 14,
     textAlign: 'center',
   },
   resumeBadge: {
-    backgroundColor: '#1E3A8A',
-    borderWidth: 1,
-    borderColor: '#3B82F6',
-    borderRadius: 9999,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    backgroundColor: COLORS.obsidian,
+    borderRadius: RADII.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
     marginBottom: 14,
   },
   resumeBadgeText: {
-    color: '#BFDBFE',
+    color: COLORS.volt,
     fontSize: 12,
     fontWeight: '700',
   },
-  statusPillsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 18,
-  },
-  statusPill: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 9999,
-    borderWidth: 1,
-  },
-  statusPillReady: {
-    backgroundColor: '#064E3B',
-    borderColor: '#059669',
-  },
-  statusPillFallback: {
-    backgroundColor: '#1E293B',
-    borderColor: '#475569',
-  },
-  statusPillLabel: {
-    color: '#E2E8F0',
-    fontSize: 11,
-    fontWeight: '600',
-  },
   infoCard: {
     width: '100%',
-    backgroundColor: '#1E293B',
-    borderRadius: 12,
-    padding: 16,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
+    padding: 18,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorderSubtle,
+    ...SHADOWS.card,
   },
   infoTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#38BDF8',
-    marginBottom: 4,
+    fontSize: 15,
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
+    marginBottom: 6,
   },
   infoDesc: {
     fontSize: 13,
-    color: '#CBD5E1',
-    lineHeight: 18,
+    color: COLORS.inkSecondary,
+    lineHeight: 19,
   },
   errorBanner: {
     width: '100%',
-    backgroundColor: '#451A03',
+    backgroundColor: COLORS.warningSoft,
     borderWidth: 1,
-    borderColor: '#D97706',
-    borderRadius: 10,
+    borderColor: COLORS.warningBorder,
+    borderRadius: RADII.md,
     padding: 12,
     marginBottom: 16,
   },
   errorBannerText: {
-    color: '#FDE68A',
+    color: COLORS.warningText,
     fontSize: 13,
     fontWeight: '600',
     lineHeight: 18,
   },
   primaryButton: {
     width: '100%',
-    backgroundColor: '#0A84FF',
-    paddingVertical: 14,
-    borderRadius: 12,
+    backgroundColor: COLORS.volt,
+    paddingVertical: 15,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
-    minHeight: 48,
+    minHeight: 50,
+    ...SHADOWS.card,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
+    color: COLORS.voltText,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   secondaryButton: {
     width: '100%',
-    backgroundColor: '#334155',
-    paddingVertical: 14,
-    borderRadius: 12,
+    backgroundColor: COLORS.obsidian,
+    paddingVertical: 15,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     marginBottom: 20,
   },
   secondaryButtonText: {
-    color: '#F8FAFC',
+    color: COLORS.inkOnDark,
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   buttonDisabled: {
     opacity: 0.6,
   },
   fallbackCard: {
     width: '100%',
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
-    padding: 16,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
+    padding: 18,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: '#38BDF8',
+    borderColor: COLORS.surfaceBorder,
+    ...SHADOWS.card,
   },
   fallbackTitle: {
     fontSize: 15,
-    fontWeight: '700',
-    color: '#F8FAFC',
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
     marginBottom: 4,
   },
   fallbackSubtitle: {
     fontSize: 12,
-    color: '#CBD5E1',
+    color: COLORS.inkSecondary,
     lineHeight: 17,
     marginBottom: 12,
   },
   passcodeButton: {
     width: '100%',
-    backgroundColor: '#0284C7',
-    paddingVertical: 12,
-    borderRadius: 10,
+    backgroundColor: COLORS.obsidian,
+    paddingVertical: 13,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     marginBottom: 14,
   },
   passcodeButtonText: {
-    color: '#FFFFFF',
+    color: COLORS.inkOnDark,
     fontSize: 14,
     fontWeight: '700',
   },
   disclosureBox: {
-    backgroundColor: '#0F172A',
-    borderRadius: 10,
-    padding: 12,
+    backgroundColor: COLORS.canvas,
+    borderRadius: RADII.lg,
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
   },
   disclosureTitle: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#38BDF8',
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
     marginBottom: 4,
   },
   disclosureText: {
     fontSize: 12,
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
     lineHeight: 17,
     marginBottom: 12,
   },
   disclosureButton: {
     width: '100%',
-    backgroundColor: '#059669',
-    paddingVertical: 11,
-    borderRadius: 8,
+    backgroundColor: COLORS.volt,
+    paddingVertical: 12,
+    borderRadius: RADII.pill,
     alignItems: 'center',
   },
   disclosureButtonText: {
-    color: '#FFFFFF',
+    color: COLORS.voltText,
     fontSize: 13,
-    fontWeight: '700',
-  },
-  stateControlsCard: {
-    width: '100%',
-    backgroundColor: '#0F172A',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#334155',
-    alignItems: 'center',
-  },
-  stateControlsTitle: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '600',
-    marginBottom: 10,
-  },
-  stateButtonsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  statePill: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: '#1E293B',
-    borderWidth: 1,
-    borderColor: '#475569',
-  },
-  statePillActive: {
-    backgroundColor: '#0A84FF',
-    borderColor: '#0A84FF',
-  },
-  statePillText: {
-    fontSize: 11,
-    color: '#94A3B8',
-    fontWeight: '600',
-    textTransform: 'uppercase',
-  },
-  statePillTextActive: {
-    color: '#FFFFFF',
+    fontWeight: '800',
   },
 });

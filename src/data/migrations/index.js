@@ -12,7 +12,7 @@
 
 import { DEFAULT_CATEGORIES } from '../../domain/models/schemas';
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 /**
  * Extracts and normalizes the user_version integer from PRAGMA user_version query result.
@@ -145,6 +145,28 @@ export async function migrationV1(db) {
 }
 
 /**
+ * Migration V2: Adds incomes table for tracking user income entries and category spending shares.
+ *
+ * @param {import('expo-sqlite').SQLiteDatabase} db
+ * @returns {Promise<void>}
+ */
+export async function migrationV2(db) {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS incomes (
+      id TEXT PRIMARY KEY NOT NULL,
+      amount_minor INTEGER NOT NULL CHECK (amount_minor > 0 AND amount_minor <= 999999999),
+      currency_code TEXT NOT NULL CHECK (currency_code IN ('USD', 'NIO')),
+      income_date TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_incomes_date ON incomes (income_date);
+    CREATE INDEX IF NOT EXISTS idx_incomes_currency ON incomes (currency_code);
+  `);
+}
+
+/**
  * Migration registry ordered chronologically by version number.
  */
 export const MIGRATIONS = Object.freeze([
@@ -152,6 +174,11 @@ export const MIGRATIONS = Object.freeze([
     version: 1,
     description: 'Initial core schema and category seeding',
     up: migrationV1,
+  }),
+  Object.freeze({
+    version: 2,
+    description: 'Add incomes table for income tracking and category spend allocation',
+    up: migrationV2,
   }),
 ]);
 
@@ -213,5 +240,6 @@ export default {
   setSchemaVersion,
   extractUserVersion,
   migrationV1,
+  migrationV2,
   migrateDatabase,
 };

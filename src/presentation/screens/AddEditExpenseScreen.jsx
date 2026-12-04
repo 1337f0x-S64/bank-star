@@ -28,6 +28,7 @@ import {
 import ScreenStateWrapper from '../components/ScreenStateWrapper';
 import { useExpenseFormViewModel } from '../viewmodels/useExpenseFormViewModel';
 import { CURRENCIES } from '../../domain/models/schemas';
+import { COLORS, RADII, SHADOWS } from '../theme/theme';
 
 // ---------------------------------------------------------------------------
 // Sub-components (pure presentation, no state)
@@ -124,7 +125,7 @@ function DateField({ value, onChange, disabled, error }) {
         value={value}
         onChangeText={onChange}
         placeholder="YYYY-MM-DD"
-        placeholderTextColor="#475569"
+        placeholderTextColor={COLORS.inkTertiary}
         keyboardType="numbers-and-punctuation"
         maxLength={10}
         editable={!disabled}
@@ -351,7 +352,7 @@ export default function AddEditExpenseScreen({ navigation, route }) {
                 value={vm.amountInput}
                 onChangeText={vm.setAmountInput}
                 placeholder="0.00"
-                placeholderTextColor="#475569"
+                placeholderTextColor={COLORS.inkTertiary}
                 keyboardType="decimal-pad"
                 returnKeyType="done"
                 onSubmitEditing={Keyboard.dismiss}
@@ -405,7 +406,7 @@ export default function AddEditExpenseScreen({ navigation, route }) {
               value={vm.description}
               onChangeText={vm.setDescription}
               placeholder="e.g. Grocery run, taxi fare…"
-              placeholderTextColor="#475569"
+              placeholderTextColor={COLORS.inkTertiary}
               multiline
               numberOfLines={3}
               maxLength={200}
@@ -469,18 +470,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: 16,
-    paddingTop: 20,
+    padding: 4,
+    paddingTop: 8,
   },
 
   // ── Section ───────────────────────────────────────────────
   section: {
-    marginBottom: 20,
+    marginBottom: 18,
   },
   sectionLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#94A3B8',
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
     marginBottom: 8,
@@ -489,75 +490,80 @@ const styles = StyleSheet.create({
   // ── Segmented Control ─────────────────────────────────────
   segmentRow: {
     flexDirection: 'row',
-    backgroundColor: '#1E293B',
-    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: '#334155',
-    overflow: 'hidden',
+    borderColor: COLORS.surfaceBorder,
+    padding: 4,
+    ...SHADOWS.card,
   },
   segmentButton: {
     flex: 1,
-    paddingVertical: 12,
+    paddingVertical: 11,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   segmentButtonActive: {
-    backgroundColor: '#0A84FF',
+    backgroundColor: COLORS.obsidian,
   },
   segmentText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
   },
   segmentTextActive: {
-    color: '#FFFFFF',
+    color: COLORS.inkOnDark,
+    fontWeight: '700',
   },
 
   // ── Amount ────────────────────────────────────────────────
   amountRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1E293B',
-    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
     borderWidth: 1,
-    borderColor: '#334155',
-    paddingHorizontal: 14,
+    borderColor: COLORS.surfaceBorder,
+    paddingHorizontal: 16,
+    ...SHADOWS.card,
   },
   amountPrefix: {
     fontSize: 28,
     fontWeight: '700',
-    color: '#94A3B8',
-    marginRight: 6,
+    color: COLORS.inkSecondary,
+    marginRight: 8,
   },
   amountInput: {
     flex: 1,
     fontSize: 36,
     fontWeight: '800',
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     paddingVertical: 14,
-    letterSpacing: 0.5,
+    letterSpacing: -0.5,
   },
 
   // ── Generic Input ─────────────────────────────────────────
   input: {
-    backgroundColor: '#1E293B',
-    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
     fontSize: 16,
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
+    ...SHADOWS.card,
   },
   inputError: {
-    borderColor: '#EF4444',
+    borderColor: COLORS.danger,
     borderWidth: 1.5,
   },
   inputDisabled: {
     opacity: 0.5,
   },
   descriptionInput: {
-    minHeight: 80,
+    minHeight: 86,
     textAlignVertical: 'top',
   },
 
@@ -565,69 +571,66 @@ const styles = StyleSheet.create({
   pickerButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1E293B',
-    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
     paddingHorizontal: 14,
     paddingVertical: 14,
+    ...SHADOWS.card,
   },
   pickerButtonText: {
     flex: 1,
     fontSize: 16,
-    color: '#F8FAFC',
-    fontWeight: '500',
+    color: COLORS.inkPrimary,
+    fontWeight: '600',
   },
   pickerChevron: {
     fontSize: 22,
-    color: '#475569',
-    fontWeight: '300',
+    color: COLORS.inkSecondary,
+    fontWeight: '400',
   },
 
   // ── Field Error ───────────────────────────────────────────
   fieldError: {
     marginTop: 6,
     fontSize: 13,
-    color: '#EF4444',
-    fontWeight: '500',
+    color: COLORS.danger,
+    fontWeight: '600',
   },
 
   // ── Save Button ───────────────────────────────────────────
   saveButton: {
-    backgroundColor: '#059669',
-    borderRadius: 12,
+    backgroundColor: COLORS.volt,
+    borderRadius: RADII.pill,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 8,
-    shadowColor: '#059669',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    ...SHADOWS.card,
   },
   saveButtonDisabled: {
-    backgroundColor: '#1E293B',
+    backgroundColor: COLORS.surfaceMuted,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
     shadowOpacity: 0,
     elevation: 0,
   },
   saveButtonText: {
-    color: '#FFFFFF',
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: 0.3,
+    color: COLORS.voltText,
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
 
   // ── Category Modal ────────────────────────────────────────
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'rgba(20, 22, 25, 0.55)',
   },
   modalSheet: {
-    backgroundColor: '#1E293B',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     paddingBottom: Platform.OS === 'ios' ? 34 : 16,
     maxHeight: '70%',
   },
@@ -635,7 +638,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#475569',
+    backgroundColor: COLORS.surfaceBorder,
     alignSelf: 'center',
     marginTop: 10,
     marginBottom: 4,
@@ -643,11 +646,11 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     textAlign: 'center',
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#334155',
+    borderBottomColor: COLORS.surfaceBorderSubtle,
   },
   modalScroll: {
     maxHeight: 360,
@@ -658,36 +661,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 15,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#334155',
+    borderBottomColor: COLORS.surfaceBorderSubtle,
   },
   categoryRowSelected: {
-    backgroundColor: '#0F2D4A',
+    backgroundColor: COLORS.voltSoft,
   },
   categoryName: {
     flex: 1,
     fontSize: 16,
-    color: '#CBD5E1',
+    color: COLORS.inkPrimary,
     fontWeight: '500',
   },
   categoryNameSelected: {
-    color: '#38BDF8',
-    fontWeight: '700',
+    color: COLORS.inkPrimary,
+    fontWeight: '800',
   },
   categoryCheck: {
     fontSize: 16,
-    color: '#38BDF8',
-    fontWeight: '700',
+    color: COLORS.obsidian,
+    fontWeight: '800',
   },
   modalCloseButton: {
     marginHorizontal: 20,
     marginTop: 12,
-    backgroundColor: '#0A84FF',
-    borderRadius: 10,
+    backgroundColor: COLORS.obsidian,
+    borderRadius: RADII.pill,
     paddingVertical: 13,
     alignItems: 'center',
   },
   modalCloseText: {
-    color: '#FFFFFF',
+    color: COLORS.inkOnDark,
     fontSize: 16,
     fontWeight: '700',
   },

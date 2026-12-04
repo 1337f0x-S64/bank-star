@@ -140,6 +140,28 @@ export const DEFAULT_CATEGORIES = Object.freeze([
  * @property {string} value - Serialized setting value.
  */
 
+/**
+ * @typedef {Object} Income
+ * @property {string|number|null} id - Unique income identifier.
+ * @property {number} amount_minor - Exact integer minor units (cents / centavos > 0).
+ * @property {CurrencyCode} currency_code - ISO-4217 currency code ('USD' or 'NIO').
+ * @property {string} income_date - ISO 8601 calendar date or timestamp.
+ * @property {string} source - Optional income source label (e.g. 'Salary', 'Freelance').
+ * @property {string} created_at - ISO 8601 creation timestamp.
+ * @property {string} updated_at - ISO 8601 update timestamp.
+ */
+
+/**
+ * @typedef {Object} IncomeInput
+ * @property {string|number} [id]
+ * @property {number} amount_minor
+ * @property {CurrencyCode} currency_code
+ * @property {string} income_date
+ * @property {string} [source]
+ * @property {string} [created_at]
+ * @property {string} [updated_at]
+ */
+
 // ============================================================================
 // 3. UTILITY VALIDATORS
 // ============================================================================
@@ -505,4 +527,137 @@ export function createAppSetting({ key, value }) {
   };
   validateAppSetting(setting);
   return Object.freeze(setting);
+}
+
+// ============================================================================
+// 8. INCOME VALIDATOR & FACTORY
+// ============================================================================
+
+/**
+ * Validates an Income object against the domain contract.
+ * Enforces integer minor-unit arithmetic, supported currencies, and ISO date formatting.
+ *
+ * @throws {Error} If any validation rule is violated.
+ * @param {unknown} income - Object to validate.
+ * @returns {true}
+ */
+export function validateIncome(income) {
+  if (!income || typeof income !== 'object' || Array.isArray(income)) {
+    throw new Error('Income must be a non-null object.');
+  }
+
+  if (income.amount_minor === undefined || income.amount_minor === null) {
+    throw new Error('amount_minor is required.');
+  }
+  if (!Number.isInteger(income.amount_minor)) {
+    throw new Error(
+      `amount_minor must be an integer (minor units), received: ${typeof income.amount_minor === 'number' ? income.amount_minor : typeof income.amount_minor}.`
+    );
+  }
+  if (income.amount_minor <= 0) {
+    throw new Error(
+      `amount_minor must be greater than 0, received: ${income.amount_minor}.`
+    );
+  }
+  if (income.amount_minor > MAX_AMOUNT_MINOR) {
+    throw new Error(
+      `amount_minor must not exceed ${MAX_AMOUNT_MINOR}, received: ${income.amount_minor}.`
+    );
+  }
+
+  if (!income.currency_code) {
+    throw new Error('currency_code is required.');
+  }
+  if (!Object.values(CURRENCIES).includes(income.currency_code)) {
+    throw new Error(
+      `currency_code must be one of [${Object.values(CURRENCIES).join(', ')}], received: ${income.currency_code}.`
+    );
+  }
+
+  if (!income.income_date) {
+    throw new Error('income_date is required.');
+  }
+  if (!isValidIsoDate(income.income_date)) {
+    throw new Error(
+      `income_date must be a valid ISO 8601 date string, received: ${income.income_date}.`
+    );
+  }
+
+  if (income.id !== undefined && income.id !== null) {
+    if (typeof income.id !== 'string' && typeof income.id !== 'number') {
+      throw new Error('id must be a string or number.');
+    }
+    if (typeof income.id === 'string' && income.id.trim() === '') {
+      throw new Error('id cannot be an empty string.');
+    }
+  }
+
+  if (income.source !== undefined && income.source !== null) {
+    if (typeof income.source !== 'string') {
+      throw new Error('source must be a string.');
+    }
+  }
+
+  if (income.created_at !== undefined && income.created_at !== null) {
+    if (!isValidIsoDate(income.created_at)) {
+      throw new Error(
+        `created_at must be a valid ISO 8601 date string, received: ${income.created_at}.`
+      );
+    }
+  }
+
+  if (income.updated_at !== undefined && income.updated_at !== null) {
+    if (!isValidIsoDate(income.updated_at)) {
+      throw new Error(
+        `updated_at must be a valid ISO 8601 date string, received: ${income.updated_at}.`
+      );
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Non-throwing safe validation helper for Income UI forms.
+ *
+ * @param {unknown} income
+ * @returns {boolean}
+ */
+export function isValidIncome(income) {
+  try {
+    return validateIncome(income);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Factory function creating an immutable, validated Income domain model.
+ *
+ * @param {IncomeInput} input
+ * @returns {Readonly<Income>}
+ */
+export function createIncome({
+  id = null,
+  amount_minor,
+  currency_code,
+  income_date,
+  source = '',
+  created_at = null,
+  updated_at = null,
+}) {
+  const now = new Date().toISOString();
+  const income = {
+    id,
+    amount_minor,
+    currency_code,
+    income_date,
+    source: typeof source === 'string' ? source.trim() : source,
+    created_at: created_at || now,
+    updated_at: updated_at || now,
+  };
+
+  validateIncome(income);
+
+  return Object.freeze(income);
 }

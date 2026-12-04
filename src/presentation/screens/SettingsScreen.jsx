@@ -19,7 +19,8 @@ import {
 } from 'react-native';
 import ScreenStateWrapper from '../components/ScreenStateWrapper';
 import { useSettingsViewModel } from '../viewmodels/useSettingsViewModel';
-import { CURRENCIES, VIEW_STATES } from '../../domain/models/schemas';
+import { CURRENCIES } from '../../domain/models/schemas';
+import { COLORS, RADII, SHADOWS } from '../theme/theme';
 
 /**
  * SettingsScreen - Application Configuration & Local Data Disclosures
@@ -49,11 +50,12 @@ function SettingsScreenContent({ navigation, vm }) {
     cipherVersion,
     isSaving,
     screenState,
-    setScreenState,
     statusMessage,
     errorMessage,
     setPreferredCurrency,
     toggleBiometricLock,
+    loadDummyData,
+    clearDummyData,
     refresh,
   } = vm;
 
@@ -172,8 +174,8 @@ function SettingsScreenContent({ navigation, vm }) {
               value={biometricLockEnabled}
               onValueChange={toggleBiometricLock}
               disabled={isSaving}
-              trackColor={{ false: '#334155', true: '#0A84FF' }}
-              thumbColor={biometricLockEnabled ? '#FFFFFF' : '#94A3B8'}
+              trackColor={{ false: COLORS.surfaceBorder, true: COLORS.obsidian }}
+              thumbColor={biometricLockEnabled ? COLORS.volt : '#FFFFFF'}
               testID="biometric-lock-switch"
               accessibilityLabel="Toggle Biometric Unlock"
             />
@@ -215,6 +217,40 @@ function SettingsScreenContent({ navigation, vm }) {
           </View>
         </View>
 
+        {/* Demo & Sample Data Card */}
+        <View style={styles.card} testID="demo-data-card">
+          <Text style={styles.cardTitle}>Demo &amp; Sample Data</Text>
+          <Text style={styles.settingDesc}>
+            Load 22 realistic USD &amp; NIO expenses across all categories and periods, or clear only demo records while keeping your own entries.
+          </Text>
+
+          <View style={styles.demoButtonsRow}>
+            <TouchableOpacity
+              style={[styles.demoButton, styles.demoLoadButton]}
+              onPress={() => loadDummyData?.()}
+              disabled={isSaving}
+              accessibilityRole="button"
+              accessibilityLabel="Load Dummy Data"
+              testID="load-dummy-data-button"
+              activeOpacity={0.8}
+            >
+              <Text style={styles.demoLoadButtonText}>Load Dummy Data</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.demoButton, styles.demoClearButton]}
+              onPress={() => clearDummyData?.()}
+              disabled={isSaving}
+              accessibilityRole="button"
+              accessibilityLabel="Clear Dummy Data"
+              testID="clear-dummy-data-button"
+              activeOpacity={0.8}
+            >
+              <Text style={styles.demoClearButtonText}>Clear Dummy Data</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
         {/* Prominent Capstone Disclosure Card */}
         <View
           style={styles.disclosureCard}
@@ -231,34 +267,6 @@ function SettingsScreenContent({ navigation, vm }) {
             Uninstalling the app permanently erases local records.
           </Text>
         </View>
-
-        {/* State Machine Testing Controls */}
-        <View style={styles.stateControlsCard}>
-          <Text style={styles.stateControlsTitle}>
-            ScreenStateWrapper Controls (Testing):
-          </Text>
-          <View style={styles.stateButtonsRow}>
-            {Object.values(VIEW_STATES).map((st) => (
-              <TouchableOpacity
-                key={st}
-                style={[
-                  styles.statePill,
-                  screenState === st && styles.statePillActive,
-                ]}
-                onPress={() => setScreenState?.(st)}
-              >
-                <Text
-                  style={[
-                    styles.statePillText,
-                    screenState === st && styles.statePillTextActive,
-                  ]}
-                >
-                  {st}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
       </View>
     </ScreenStateWrapper>
   );
@@ -266,72 +274,74 @@ function SettingsScreenContent({ navigation, vm }) {
 
 const styles = StyleSheet.create({
   content: {
-    paddingVertical: 12,
+    paddingVertical: 6,
+    paddingBottom: 28,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 18,
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#F8FAFC',
+    fontSize: 22,
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
   },
   backButton: {
-    backgroundColor: '#1E293B',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    backgroundColor: COLORS.surface,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
   },
   backButtonText: {
-    color: '#38BDF8',
+    color: COLORS.inkPrimary,
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   statusBanner: {
-    backgroundColor: '#064E3B',
+    backgroundColor: COLORS.emeraldSoft,
     borderWidth: 1,
-    borderColor: '#059669',
-    borderRadius: 10,
+    borderColor: COLORS.emerald,
+    borderRadius: RADII.md,
     paddingVertical: 10,
     paddingHorizontal: 14,
     marginBottom: 14,
   },
   statusBannerText: {
-    color: '#A7F3D0',
+    color: COLORS.emeraldText,
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   errorBanner: {
-    backgroundColor: '#450A0A',
+    backgroundColor: COLORS.dangerSoft,
     borderWidth: 1,
-    borderColor: '#DC2626',
-    borderRadius: 10,
+    borderColor: COLORS.danger,
+    borderRadius: RADII.md,
     paddingVertical: 10,
     paddingHorizontal: 14,
     marginBottom: 14,
   },
   errorBannerText: {
-    color: '#FCA5A5',
+    color: COLORS.dangerText,
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   card: {
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
     padding: 18,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorderSubtle,
+    ...SHADOWS.card,
   },
   cardTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#F8FAFC',
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
     marginBottom: 14,
   },
   currencySegmentRow: {
@@ -341,24 +351,24 @@ const styles = StyleSheet.create({
   },
   currencyOption: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: COLORS.canvas,
     borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 10,
+    borderColor: COLORS.surfaceBorder,
+    borderRadius: RADII.pill,
     paddingVertical: 12,
     alignItems: 'center',
   },
   currencyOptionActive: {
-    backgroundColor: '#0A84FF',
-    borderColor: '#38BDF8',
+    backgroundColor: COLORS.obsidian,
+    borderColor: COLORS.obsidian,
   },
   currencyOptionText: {
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
     fontSize: 14,
     fontWeight: '700',
   },
   currencyOptionTextActive: {
-    color: '#FFFFFF',
+    color: COLORS.inkOnDark,
   },
   settingRow: {
     flexDirection: 'row',
@@ -371,46 +381,73 @@ const styles = StyleSheet.create({
   },
   settingLabel: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#F8FAFC',
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
     marginBottom: 2,
   },
   settingDesc: {
     fontSize: 12,
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
   },
   activeBadge: {
-    backgroundColor: '#065F46',
-    borderWidth: 1,
-    borderColor: '#10B981',
+    backgroundColor: COLORS.emeraldSoft,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: RADII.pill,
   },
   inactiveBadge: {
-    backgroundColor: '#450A0A',
-    borderColor: '#EF4444',
+    backgroundColor: COLORS.dangerSoft,
   },
   activeBadgeText: {
-    color: '#34D399',
+    color: COLORS.emeraldText,
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   inactiveBadgeText: {
-    color: '#FCA5A5',
+    color: COLORS.dangerText,
   },
   divider: {
     height: 1,
-    backgroundColor: '#334155',
+    backgroundColor: COLORS.surfaceBorderSubtle,
     marginVertical: 14,
   },
+  demoButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  demoButton: {
+    flex: 1,
+    borderRadius: RADII.pill,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  demoLoadButton: {
+    backgroundColor: COLORS.volt,
+    borderColor: COLORS.volt,
+  },
+  demoLoadButtonText: {
+    color: COLORS.voltText,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  demoClearButton: {
+    backgroundColor: COLORS.surfaceMuted,
+    borderColor: COLORS.surfaceBorder,
+  },
+  demoClearButtonText: {
+    color: COLORS.inkPrimary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
   disclosureCard: {
-    backgroundColor: '#0F172A',
-    borderRadius: 14,
+    backgroundColor: COLORS.obsidian,
+    borderRadius: RADII.xl,
     padding: 18,
-    marginBottom: 24,
-    borderWidth: 1.5,
-    borderColor: '#0284C7',
+    marginBottom: 20,
+    ...SHADOWS.hero,
   },
   disclosureHeaderRow: {
     flexDirection: 'row',
@@ -424,52 +461,11 @@ const styles = StyleSheet.create({
   disclosureTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#38BDF8',
+    color: COLORS.volt,
   },
   disclosureText: {
     fontSize: 13,
-    color: '#CBD5E1',
+    color: COLORS.inkOnDarkMuted,
     lineHeight: 20,
-  },
-  stateControlsCard: {
-    backgroundColor: '#0F172A',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#334155',
-    alignItems: 'center',
-  },
-  stateControlsTitle: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '600',
-    marginBottom: 10,
-  },
-  stateButtonsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  statePill: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: '#1E293B',
-    borderWidth: 1,
-    borderColor: '#475569',
-  },
-  statePillActive: {
-    backgroundColor: '#0A84FF',
-    borderColor: '#0A84FF',
-  },
-  statePillText: {
-    fontSize: 11,
-    color: '#94A3B8',
-    fontWeight: '600',
-    textTransform: 'uppercase',
-  },
-  statePillTextActive: {
-    color: '#FFFFFF',
   },
 });

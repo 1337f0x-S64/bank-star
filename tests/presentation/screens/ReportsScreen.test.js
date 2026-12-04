@@ -149,4 +149,35 @@ describe('ReportsScreen (Issue #11: Period Subtotal Cards)', () => {
     const rateLabel = root.findByProps({ testID: 'converted-rate-label' });
     expect(rateLabel.props.children.join('')).toContain('1 USD = 36.50 NIO');
   });
+
+  it('displays overall period total in preferredCurrency with alternate currency equivalent', () => {
+    const vmWithPreferred = {
+      ...mockViewModel,
+      preferredCurrency: 'USD',
+      convertedSummary: {
+        targetCurrency: 'NIO',
+        combinedMinor: 69750,
+        combinedFormatted: 'C$697.50',
+        totalUSDMinor: 1911,
+        totalUSDFormatted: '$19.11',
+        totalNIOMinor: 69750,
+        totalNIOFormatted: 'C$697.50',
+        rateLabel: '1 USD = 36.50 NIO',
+        effectiveAt: null,
+        isFallback: true,
+      },
+    };
+
+    let tree;
+    act(() => {
+      tree = renderer.create(
+        <ReportsScreen navigation={mockNavigation} viewModel={vmWithPreferred} />
+      );
+    });
+
+    const root = tree.root;
+    expect(root.findByProps({ testID: 'converted-combined-amount' }).props.children).toBe('$19.11');
+    expect(root.findByProps({ testID: 'converted-combined-alt' }).props.children.join('')).toContain('C$697.50');
+    expect(root.findByProps({ testID: 'converted-rate-label' }).props.children.join('')).toContain('(fallback)');
+  });
 });

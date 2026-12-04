@@ -83,11 +83,15 @@ describe('useExpensesViewModel (FR-03, FR-05, FR-06)', () => {
     expect(hookRef.current.expenses).toHaveLength(2);
     expect(hookRef.current.screenState).toBe(VIEW_STATES.SUCCESS);
 
-    // Today's totals in integer minor units
+    // Today's totals in integer minor units (separated + combined overall)
     expect(hookRef.current.todayTotals.usdMinor).toBe(2550);
     expect(hookRef.current.todayTotals.usdFormatted).toBe('$25.50');
     expect(hookRef.current.todayTotals.nioMinor).toBe(50000);
     expect(hookRef.current.todayTotals.nioFormatted).toBe('C$500.00');
+    expect(hookRef.current.todayTotals.combinedUsdMinor).toBe(3920);
+    expect(hookRef.current.todayTotals.combinedUsdFormatted).toBe('$39.20');
+    expect(hookRef.current.todayTotals.overallFormatted).toBe('$39.20');
+    expect(hookRef.current.filteredTotals.overallFormatted).toBe('$39.20');
   });
 
   it('resolves category names accurately using getCategoryName', async () => {

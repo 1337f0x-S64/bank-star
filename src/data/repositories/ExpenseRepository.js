@@ -75,6 +75,15 @@ function notifyChange(event) {
 }
 
 /**
+ * Public helper allowing batch/seed operations to notify expense subscribers.
+ *
+ * @param {{ type: 'create'|'update'|'delete', id: string|number }} [event]
+ */
+export function notifyExpensesChanged(event = { type: 'create', id: 'batch' }) {
+  notifyChange(event);
+}
+
+/**
  * Resolves the database instance to use (injected or singleton).
  *
  * @param {object} [db]
@@ -383,6 +392,7 @@ export default {
   update,
   delete: deleteExpense,
   subscribe,
+  notifyExpensesChanged,
   withTransaction,
   mapRowToExpense,
   ExpenseRepository,

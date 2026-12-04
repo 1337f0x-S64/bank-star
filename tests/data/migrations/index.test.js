@@ -13,6 +13,7 @@ import {
   getSchemaVersion,
   setSchemaVersion,
   migrationV1,
+  migrationV2,
   migrateDatabase,
 } from '../../../src/data/migrations/index';
 import { DEFAULT_CATEGORIES } from '../../../src/domain/models/schemas';
@@ -136,11 +137,26 @@ describe('Database Schema Migrations & Seeding (FR-18, FR-30, FR-31, Section 6.1
     });
   });
 
+  describe('migrationV2', () => {
+    it('creates incomes table and indexes for date and currency', async () => {
+      await migrationV2(mockDb);
+
+      const allExecutedSql = executedSql
+        .map((entry) => (typeof entry === 'string' ? entry : entry.query))
+        .join('\n');
+
+      expect(allExecutedSql).toContain('CREATE TABLE IF NOT EXISTS incomes');
+      expect(allExecutedSql).toContain('amount_minor INTEGER NOT NULL');
+      expect(allExecutedSql).toContain('CREATE INDEX IF NOT EXISTS idx_incomes_date');
+      expect(allExecutedSql).toContain('CREATE INDEX IF NOT EXISTS idx_incomes_currency');
+    });
+  });
+
   // ==========================================================================
   // 3. Atomic Migration Engine & Rollback Verification (FR-30, FR-31)
   // ==========================================================================
   describe('migrateDatabase', () => {
-    it('executes clean install migration from version 0 to 1 atomically', async () => {
+    it('executes clean install migration from version 0 to CURRENT_SCHEMA_VERSION atomically', async () => {
       mockDb.getFirstAsync.mockResolvedValueOnce({ user_version: 0 });
 
       const result = await migrateDatabase(mockDb);
@@ -148,15 +164,16 @@ describe('Database Schema Migrations & Seeding (FR-18, FR-30, FR-31, Section 6.1
       // Verify foreign keys enabled
       expect(executedSql[0]).toBe('PRAGMA foreign_keys = ON;');
 
-      // Verify atomic transaction boundaries: BEGIN TRANSACTION -> Migration V1 -> user_version update -> COMMIT
+      // Verify atomic transaction boundaries: BEGIN TRANSACTION -> Migrations -> user_version update -> COMMIT
       expect(executedSql[1]).toBe('BEGIN TRANSACTION;');
       expect(executedSql).toContain('PRAGMA user_version = 1;');
+      expect(executedSql).toContain(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
       expect(executedSql[executedSql.length - 1]).toBe('COMMIT;');
 
       expect(result).toEqual({
         initialVersion: 0,
-        finalVersion: 1,
-        appliedCount: 1,
+        finalVersion: CURRENT_SCHEMA_VERSION,
+        appliedCount: MIGRATIONS.length,
       });
     });
 

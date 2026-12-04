@@ -13,11 +13,18 @@
 
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import defaultExpenseService from '../../domain/services/ExpenseService';
+import defaultIncomeService from '../../domain/services/IncomeService';
 import defaultCategoryRepository from '../../data/repositories/CategoryRepository';
+import defaultCurrencyService, {
+  DEFAULT_FALLBACK_USD_TO_NIO_RATE,
+  combineDualCurrencyTotals,
+} from '../../domain/services/CurrencyService';
+import defaultAppSettingsRepository from '../../data/repositories/AppSettingsRepository';
 import { addMinor, toMajorUnits } from '../../domain/calculations/MoneyMath';
 import {
   CURRENCIES,
   DEFAULT_CATEGORIES,
+  PERIOD_TYPES,
   VIEW_STATES,
 } from '../../domain/models/schemas';
 import { formatLocalDate } from '../../utils/calendar';
@@ -25,28 +32,89 @@ import { useOptionalAppLifecycle } from '../context/AppLifecycleContext';
 
 const DEFAULT_PAGE_SIZE = 20;
 
+const FALLBACK_EXCHANGE_RATE = Object.freeze({
+  from_currency: CURRENCIES.USD,
+  to_currency: CURRENCIES.NIO,
+  rate: DEFAULT_FALLBACK_USD_TO_NIO_RATE || 36.5,
+  effective_at: null,
+  isFallback: true,
+});
+
+/**
+ * Aggregates a list of expenses into separated USD/NIO totals plus combined overall totals
+ * strictly in integer minor units.
+ *
+ * @param {Array<object>} items
+ * @param {object} exchangeRate
+ * @param {'USD'|'NIO'} preferredCurrency
+ * @returns {object}
+ */
+function buildTotalsSummary(items, exchangeRate, preferredCurrency) {
+  let usdMinor = 0;
+  let nioMinor = 0;
+
+  for (const item of items || []) {
+    if (item?.currency_code === CURRENCIES.USD && Number.isInteger(item.amount_minor)) {
+      usdMinor = addMinor(usdMinor, item.amount_minor);
+    } else if (item?.currency_code === CURRENCIES.NIO && Number.isInteger(item.amount_minor)) {
+      nioMinor = addMinor(nioMinor, item.amount_minor);
+    }
+  }
+
+  const usdFormatted = `$${toMajorUnits(usdMinor)}`;
+  const nioFormatted = `C$${toMajorUnits(nioMinor)}`;
+  const combined =
+    typeof combineDualCurrencyTotals === 'function'
+      ? combineDualCurrencyTotals(usdMinor, nioMinor, exchangeRate)
+      : null;
+
+  const isNioPrimary = preferredCurrency === CURRENCIES.NIO;
+  const combinedUsdFormatted = combined?.totalUSDFormatted || usdFormatted;
+  const combinedNioFormatted = combined?.totalNIOFormatted || nioFormatted;
+
+  return {
+    usdMinor,
+    nioMinor,
+    usdFormatted,
+    nioFormatted,
+    combinedUsdMinor: combined?.totalUSDMinor ?? usdMinor,
+    combinedNioMinor: combined?.totalNIOMinor ?? nioMinor,
+    combinedUsdFormatted,
+    combinedNioFormatted,
+    overallFormatted: isNioPrimary ? combinedNioFormatted : combinedUsdFormatted,
+    overallAltFormatted: isNioPrimary ? combinedUsdFormatted : combinedNioFormatted,
+    preferredCurrency: isNioPrimary ? CURRENCIES.NIO : CURRENCIES.USD,
+    rateLabel: combined?.rateLabel || `1 USD = ${(exchangeRate?.rate || 36.5).toFixed(2)} NIO`,
+    isFallbackRate: Boolean(combined?.isFallback ?? exchangeRate?.isFallback),
+    count: Array.isArray(items) ? items.length : 0,
+  };
+}
+
 /**
  * ViewModel hook for managing expense history list, today's totals, and deletion.
  *
  * @param {object} [options]
  * @param {object} [options.expenseService=defaultExpenseService]
  * @param {object} [options.categoryRepository=defaultCategoryRepository]
+ * @param {object} [options.currencyService=defaultCurrencyService]
+ * @param {object} [options.settingsRepository=defaultAppSettingsRepository]
  * @param {number} [options.pageSize=20]
  * @returns {object} ViewModel state and actions
  */
 export function useExpensesViewModel({
   expenseService = defaultExpenseService,
+  incomeService = defaultIncomeService,
   categoryRepository = defaultCategoryRepository,
+  currencyService = defaultCurrencyService,
+  settingsRepository = defaultAppSettingsRepository,
   pageSize = DEFAULT_PAGE_SIZE,
 } = {}) {
   const [expenses, setExpenses] = useState([]);
+  const [todayExpenses, setTodayExpenses] = useState([]);
   const [categories, setCategories] = useState([...DEFAULT_CATEGORIES]);
-  const [todayTotals, setTodayTotals] = useState({
-    usdMinor: 0,
-    nioMinor: 0,
-    usdFormatted: '$0.00',
-    nioFormatted: 'C$0.00',
-  });
+  const [activeExchangeRate, setActiveExchangeRate] = useState(FALLBACK_EXCHANGE_RATE);
+  const [preferredCurrency, setPreferredCurrency] = useState(CURRENCIES.USD);
+  const [monthlyIncomeSummary, setMonthlyIncomeSummary] = useState(null);
   const [screenState, setScreenState] = useState(VIEW_STATES.SUCCESS);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -66,6 +134,8 @@ export function useExpensesViewModel({
 
   const isMountedRef = useRef(true);
   const countRef = useRef(0);
+  const activeExchangeRateRef = useRef(FALLBACK_EXCHANGE_RATE);
+  const preferredCurrencyRef = useRef(CURRENCIES.USD);
   const lifecycle = useOptionalAppLifecycle();
   const resumeCount = lifecycle?.resumeCount ?? 0;
   const lastResumeCountRef = useRef(resumeCount);
@@ -103,54 +173,123 @@ export function useExpensesViewModel({
   }, [categoryRepository]);
 
   /**
-   * Computes today's spending totals in integer minor units for both USD and NIO.
-   * Eliminates floating-point drift using MoneyMath.addMinor.
+   * Loads cached USD -> NIO exchange rate and preferred currency safely with offline fallbacks.
+   */
+  const loadConversionPreferences = useCallback(async () => {
+    try {
+      const [cachedRate, savedCurrency] = await Promise.all([
+        typeof currencyService?.getLatestRate === 'function'
+          ? currencyService.getLatestRate(CURRENCIES.USD, CURRENCIES.NIO).catch(() => null)
+          : Promise.resolve(null),
+        typeof settingsRepository?.getPreferredCurrency === 'function'
+          ? settingsRepository.getPreferredCurrency().catch(() => CURRENCIES.USD)
+          : Promise.resolve(CURRENCIES.USD),
+      ]);
+
+      if (!isMountedRef.current) return { effectiveRate: FALLBACK_EXCHANGE_RATE, prefCurrency: CURRENCIES.USD };
+
+      const effectiveRate =
+        cachedRate && typeof cachedRate.rate === 'number' && cachedRate.rate > 0
+          ? { ...cachedRate, isFallback: false }
+          : FALLBACK_EXCHANGE_RATE;
+      const prefCurrency =
+        savedCurrency === CURRENCIES.NIO ? CURRENCIES.NIO : CURRENCIES.USD;
+
+      activeExchangeRateRef.current = effectiveRate;
+      preferredCurrencyRef.current = prefCurrency;
+
+      setActiveExchangeRate((prev) => {
+        if (
+          prev.rate === effectiveRate.rate &&
+          prev.from_currency === effectiveRate.from_currency &&
+          prev.to_currency === effectiveRate.to_currency &&
+          prev.effective_at === effectiveRate.effective_at &&
+          prev.isFallback === effectiveRate.isFallback
+        ) {
+          return prev;
+        }
+        return effectiveRate;
+      });
+      setPreferredCurrency(prefCurrency);
+      return { effectiveRate, prefCurrency };
+    } catch {
+      if (!isMountedRef.current) return { effectiveRate: FALLBACK_EXCHANGE_RATE, prefCurrency: CURRENCIES.USD };
+      activeExchangeRateRef.current = FALLBACK_EXCHANGE_RATE;
+      preferredCurrencyRef.current = CURRENCIES.USD;
+      setActiveExchangeRate(FALLBACK_EXCHANGE_RATE);
+      setPreferredCurrency(CURRENCIES.USD);
+      return { effectiveRate: FALLBACK_EXCHANGE_RATE, prefCurrency: CURRENCIES.USD };
+    }
+  }, [currencyService, settingsRepository]);
+
+  /**
+   * Loads current month's income vs. category spending summary safely for Dashboard.
+   */
+  const loadMonthlyIncomeOverview = useCallback(
+    async (
+      effectiveRate = activeExchangeRateRef.current,
+      prefCurrency = preferredCurrencyRef.current
+    ) => {
+      try {
+        if (typeof incomeService?.getPeriodIncomeBreakdown !== 'function') {
+          return;
+        }
+        const summary = await incomeService.getPeriodIncomeBreakdown({
+          period: PERIOD_TYPES.MONTHLY,
+          referenceDate: new Date(),
+          exchangeRate: effectiveRate,
+          preferredCurrency: prefCurrency,
+        });
+        if (!isMountedRef.current) return;
+        setMonthlyIncomeSummary(summary || null);
+      } catch {
+        // Keep existing or null overview silently when incomes table / DB is unavailable
+      }
+    },
+    [incomeService]
+  );
+
+  /**
+   * Loads today's expenses for Dashboard totals calculation.
    */
   const loadTodayTotals = useCallback(async () => {
     try {
       const todayStr = formatLocalDate(new Date());
-      let todayExpenses = [];
+      let todayRows = [];
 
       try {
-        todayExpenses = await expenseService.getExpensesByDateRange(
+        todayRows = await expenseService.getExpensesByDateRange(
           todayStr,
           `${todayStr}T23:59:59.999Z`
         );
       } catch {
         try {
-          todayExpenses = await expenseService.getExpensesByDateRange(
+          todayRows = await expenseService.getExpensesByDateRange(
             todayStr,
             todayStr
           );
         } catch {
-          todayExpenses = [];
-        }
-      }
-
-      let usdMinor = 0;
-      let nioMinor = 0;
-
-      for (const item of todayExpenses || []) {
-        if (item.currency_code === CURRENCIES.USD && Number.isInteger(item.amount_minor)) {
-          usdMinor = addMinor(usdMinor, item.amount_minor);
-        } else if (item.currency_code === CURRENCIES.NIO && Number.isInteger(item.amount_minor)) {
-          nioMinor = addMinor(nioMinor, item.amount_minor);
+          todayRows = [];
         }
       }
 
       if (!isMountedRef.current) return;
-
-      setTodayTotals({
-        usdMinor,
-        nioMinor,
-        usdFormatted: `$${toMajorUnits(usdMinor)}`,
-        nioFormatted: `C$${toMajorUnits(nioMinor)}`,
-      });
+      setTodayExpenses(Array.isArray(todayRows) ? todayRows : []);
     } catch {
       if (!isMountedRef.current) return;
       // Keep existing totals on transient error
     }
   }, [expenseService]);
+
+  const todayTotals = useMemo(
+    () => buildTotalsSummary(todayExpenses, activeExchangeRate, preferredCurrency),
+    [todayExpenses, activeExchangeRate, preferredCurrency]
+  );
+
+  const filteredTotals = useMemo(
+    () => buildTotalsSummary(filteredExpenses, activeExchangeRate, preferredCurrency),
+    [filteredExpenses, activeExchangeRate, preferredCurrency]
+  );
 
   /**
    * Loads chronological expenses with pagination support.
@@ -209,15 +348,17 @@ export function useExpensesViewModel({
   );
 
   /**
-   * Full refresh: loads first page of expenses, today's totals, and categories.
+   * Full refresh: loads first page of expenses, today's totals, categories, and conversion rate.
    */
   const refresh = useCallback(async () => {
-    await Promise.all([
+    const [, , , prefs] = await Promise.all([
       loadExpenses({ refresh: true }),
       loadTodayTotals(),
       loadCategories(),
+      loadConversionPreferences(),
     ]);
-  }, [loadExpenses, loadTodayTotals, loadCategories]);
+    await loadMonthlyIncomeOverview(prefs?.effectiveRate, prefs?.prefCurrency);
+  }, [loadExpenses, loadTodayTotals, loadCategories, loadConversionPreferences, loadMonthlyIncomeOverview]);
 
   /**
    * Pagination: loads next page if more items are available.
@@ -254,8 +395,8 @@ export function useExpensesViewModel({
           return updated;
         });
 
-        // Recompute today's totals after deletion
-        await loadTodayTotals();
+        // Recompute today's totals and monthly income overview after deletion
+        await Promise.all([loadTodayTotals(), loadMonthlyIncomeOverview()]);
         return true;
       } catch (err) {
         if (!isMountedRef.current) return false;
@@ -269,7 +410,7 @@ export function useExpensesViewModel({
         }
       }
     },
-    [expenseService, loadTodayTotals]
+    [expenseService, loadTodayTotals, loadMonthlyIncomeOverview]
   );
 
   /**
@@ -304,10 +445,13 @@ export function useExpensesViewModel({
   return {
     expenses,
     filteredExpenses,
+    filteredTotals,
     selectedCategoryId,
     setSelectedCategoryId,
     categories,
     todayTotals,
+    monthlyIncomeSummary,
+    preferredCurrency,
     screenState,
     setScreenState,
     isRefreshing,

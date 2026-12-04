@@ -238,6 +238,7 @@ describe('SqlCipherClient (FR-26, FR-28, TC-08)', () => {
       expect(mockDb.execAsync).toHaveBeenCalledWith('PRAGMA foreign_keys = ON;');
       expect(mockDb.execAsync).toHaveBeenCalledWith('BEGIN TRANSACTION;');
       expect(mockDb.execAsync).toHaveBeenCalledWith('PRAGMA user_version = 1;');
+      expect(mockDb.execAsync).toHaveBeenCalledWith('PRAGMA user_version = 2;');
       expect(mockDb.execAsync).toHaveBeenCalledWith('COMMIT;');
     });
   });

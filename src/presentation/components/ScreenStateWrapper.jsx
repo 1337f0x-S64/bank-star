@@ -21,6 +21,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { VIEW_STATES } from '../../domain/models/schemas';
+import { COLORS, RADII, SHADOWS } from '../theme/theme';
 
 /**
  * Reusable Screen State Machine Wrapper component.
@@ -66,7 +67,7 @@ export default function ScreenStateWrapper({
         accessibilityRole="progressbar"
         accessibilityLabel={loadingLabel}
       >
-        <ActivityIndicator size="large" color="#0A84FF" />
+        <ActivityIndicator size="large" color={COLORS.obsidian} />
         <Text style={styles.loadingText} accessibilityRole="text">
           {loadingLabel}
         </Text>
@@ -155,7 +156,7 @@ export default function ScreenStateWrapper({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: COLORS.canvas,
   },
   scrollContent: {
     flexGrow: 1,
@@ -175,17 +176,17 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 15,
-    fontWeight: '500',
-    color: '#94A3B8',
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
     textAlign: 'center',
   },
   offlineBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#422006',
+    backgroundColor: COLORS.warningSoft,
     borderWidth: 1,
-    borderColor: '#CA8A04',
-    borderRadius: 8,
+    borderColor: COLORS.warningBorder,
+    borderRadius: RADII.md,
     paddingVertical: 10,
     paddingHorizontal: 14,
     marginBottom: 16,
@@ -196,19 +197,20 @@ const styles = StyleSheet.create({
   },
   offlineText: {
     flex: 1,
-    color: '#FEF08A',
+    color: COLORS.warningText,
     fontSize: 13,
     fontWeight: '600',
   },
   errorCard: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#1E293B',
-    borderRadius: 16,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
+    ...SHADOWS.card,
   },
   errorCardLandscape: {
     maxWidth: 500,
@@ -218,7 +220,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#7F1D1D',
+    backgroundColor: COLORS.dangerSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
@@ -229,34 +231,34 @@ const styles = StyleSheet.create({
   errorTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     marginBottom: 8,
     textAlign: 'center',
   },
   errorMessage: {
     fontSize: 14,
-    color: '#CBD5E1',
+    color: COLORS.inkSecondary,
     textAlign: 'center',
     marginBottom: 12,
   },
   errorDetails: {
     fontSize: 12,
-    color: '#EF4444',
+    color: COLORS.danger,
     textAlign: 'center',
     marginBottom: 16,
     fontFamily: 'monospace',
   },
   retryButton: {
-    backgroundColor: '#0A84FF',
-    paddingVertical: 10,
+    backgroundColor: COLORS.obsidian,
+    paddingVertical: 12,
     paddingHorizontal: 28,
-    borderRadius: 8,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     marginTop: 4,
   },
   retryButtonText: {
-    color: '#FFFFFF',
+    color: COLORS.inkOnDark,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });

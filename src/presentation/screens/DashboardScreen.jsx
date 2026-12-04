@@ -8,7 +8,7 @@
  *   3. Floating Action Button: Prominent quick-add action navigating to AddEditExpenseScreen.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -18,7 +18,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import ScreenStateWrapper from '../components/ScreenStateWrapper';
 import { useExpensesViewModel } from '../viewmodels/useExpensesViewModel';
-import { VIEW_STATES } from '../../domain/models/schemas';
+import { COLORS, RADII, SHADOWS } from '../theme/theme';
 
 /**
  * DashboardScreen - Application Home Screen
@@ -28,8 +28,6 @@ import { VIEW_STATES } from '../../domain/models/schemas';
  */
 export default function DashboardScreen({ navigation }) {
   const vm = useExpensesViewModel();
-  const [overrideState, setOverrideState] = useState(null);
-
   const { refresh } = vm;
 
   // Immediately refresh totals when screen comes into focus (e.g. returning from AddEditExpense)
@@ -47,12 +45,10 @@ export default function DashboardScreen({ navigation }) {
     }, [refresh])
   );
 
-  const activeState = overrideState || vm.screenState;
-
   return (
     <View style={styles.outerContainer}>
       <ScreenStateWrapper
-        state={activeState}
+        state={vm.screenState}
         loadingLabel="Calculating dual-currency balances..."
         errorMessage={vm.errorMessage || 'Failed to load dashboard balances.'}
         errorDetails="Database lock timeout or schema check failure."
@@ -70,9 +66,40 @@ export default function DashboardScreen({ navigation }) {
             </View>
           </View>
 
-          {/* Today's Spending Card with Dual-Currency Subtotals */}
+          {/* Today's Spending Card with Overall Summatory & Dual-Currency Subtotals */}
           <View style={styles.todayCard} testID="todays-spending-card">
             <Text style={styles.todayCardHeader}>Today&apos;s Spending</Text>
+
+            {/* Overall Combined Total */}
+            <View
+              style={styles.overallSummaryBox}
+              testID="today-overall-total"
+              accessible
+              accessibilityLabel={`Today's overall spending in ${vm.todayTotals.preferredCurrency || 'USD'}: ${vm.todayTotals.overallFormatted || vm.todayTotals.usdFormatted}`}
+            >
+              <View style={styles.overallHeaderRow}>
+                <Text style={styles.overallLabel}>
+                  Overall Today ({vm.todayTotals.preferredCurrency || 'USD'})
+                </Text>
+                <View style={styles.overallBadge}>
+                  <Text style={styles.overallBadgeText}>COMBINED</Text>
+                </View>
+              </View>
+              <Text style={styles.overallAmount} testID="today-overall-amount">
+                {vm.todayTotals.overallFormatted || vm.todayTotals.usdFormatted}
+              </Text>
+              <View style={styles.overallMetaRow}>
+                <Text style={styles.overallAltText} testID="today-overall-alt">
+                  ≈ {vm.todayTotals.overallAltFormatted || vm.todayTotals.nioFormatted}
+                </Text>
+                {vm.todayTotals.rateLabel ? (
+                  <Text style={styles.overallRateText} testID="today-overall-rate">
+                    {vm.todayTotals.rateLabel}
+                    {vm.todayTotals.isFallbackRate ? ' (est.)' : ''}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
 
             <View style={styles.cardsRow}>
               {/* USD Subtotal */}
@@ -83,7 +110,7 @@ export default function DashboardScreen({ navigation }) {
                 accessibilityLabel={`Today's spending in USD: ${vm.todayTotals.usdFormatted}`}
               >
                 <View style={styles.currencyBadgeContainer}>
-                  <Text style={styles.currencyBadge}>USD</Text>
+                  <Text style={styles.usdCurrencyBadge}>USD</Text>
                   <Text style={styles.flagIcon}>🇺🇸</Text>
                 </View>
                 <Text style={styles.balanceAmount} testID="today-usd-amount">
@@ -100,7 +127,7 @@ export default function DashboardScreen({ navigation }) {
                 accessibilityLabel={`Today's spending in NIO: ${vm.todayTotals.nioFormatted}`}
               >
                 <View style={styles.currencyBadgeContainer}>
-                  <Text style={styles.currencyBadge}>NIO</Text>
+                  <Text style={styles.nioCurrencyBadge}>NIO</Text>
                   <Text style={styles.flagIcon}>🇳🇮</Text>
                 </View>
                 <Text style={styles.balanceAmount} testID="today-nio-amount">
@@ -110,6 +137,71 @@ export default function DashboardScreen({ navigation }) {
               </View>
             </View>
           </View>
+
+          {/* Monthly Income vs. Category Spending Card */}
+          <TouchableOpacity
+            style={styles.incomeCard}
+            onPress={() => navigation.navigate('Income')}
+            accessibilityRole="button"
+            accessibilityLabel="Open Income and Category Budget"
+            testID="dashboard-income-card"
+            activeOpacity={0.85}
+          >
+            <View style={styles.incomeHeaderRow}>
+              <View style={styles.incomeHeaderText}>
+                <Text style={styles.incomeTitle}>Monthly Income &amp; Categories</Text>
+                <Text style={styles.incomeSubtitle}>
+                  {vm.monthlyIncomeSummary?.hasIncome
+                    ? `Income: ${vm.monthlyIncomeSummary.incomeFormatted} • Spent: ${vm.monthlyIncomeSummary.spentFormatted}`
+                    : 'Enter your income to track spending by category'}
+                </Text>
+              </View>
+              <View style={styles.incomeActionPill} testID="dashboard-open-income-button">
+                <Text style={styles.incomeActionPillText}>
+                  {vm.monthlyIncomeSummary?.hasIncome ? 'View →' : '+ Set Income'}
+                </Text>
+              </View>
+            </View>
+
+            {vm.monthlyIncomeSummary?.hasIncome ? (
+              <View style={styles.incomeProgressWrap}>
+                <View style={styles.incomeTrack}>
+                  <View
+                    style={[
+                      styles.incomeFill,
+                      vm.monthlyIncomeSummary.isOverspent && styles.incomeFillOverspent,
+                      { width: `${vm.monthlyIncomeSummary.spentBarPercent || 0}%` },
+                    ]}
+                  />
+                </View>
+                <View style={styles.incomeMetaRow}>
+                  <Text style={styles.incomePercentText} testID="dashboard-income-percent">
+                    {vm.monthlyIncomeSummary.spentPercentOfIncome.toFixed(1)}% of income spent
+                  </Text>
+                  <Text style={styles.incomeRemainingText} testID="dashboard-income-remaining">
+                    {vm.monthlyIncomeSummary.isOverspent
+                      ? `Over by ${vm.monthlyIncomeSummary.overspentFormatted}`
+                      : `Left: ${vm.monthlyIncomeSummary.remainingFormatted}`}
+                  </Text>
+                </View>
+
+                {vm.monthlyIncomeSummary.categoryAllocations?.some((c) => c.spentMinor > 0) ? (
+                  <View style={styles.incomeTopCatsRow} testID="dashboard-income-top-categories">
+                    {vm.monthlyIncomeSummary.categoryAllocations
+                      .filter((c) => c.spentMinor > 0)
+                      .slice(0, 3)
+                      .map((cat) => (
+                        <View key={`dash-cat-${cat.categoryId}`} style={styles.incomeCatChip}>
+                          <Text style={styles.incomeCatChipText}>
+                            {cat.categoryName}: {cat.percentOfIncome.toFixed(1)}%
+                          </Text>
+                        </View>
+                      ))}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+          </TouchableOpacity>
 
           <Text style={styles.sectionHeader}>Quick Navigation</Text>
 
@@ -125,7 +217,7 @@ export default function DashboardScreen({ navigation }) {
             >
               <Text style={styles.navItemIcon}>📋</Text>
               <Text style={styles.navItemTitle}>Expense History</Text>
-              <Text style={styles.navItemSubtitle}>View & manage entries</Text>
+              <Text style={styles.navItemSubtitle}>View &amp; manage entries</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -151,7 +243,7 @@ export default function DashboardScreen({ navigation }) {
             >
               <Text style={styles.navItemIcon}>💱</Text>
               <Text style={styles.navItemTitle}>Converter</Text>
-              <Text style={styles.navItemSubtitle}>USD & NIO calculator</Text>
+              <Text style={styles.navItemSubtitle}>USD &amp; NIO calculator</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -164,7 +256,7 @@ export default function DashboardScreen({ navigation }) {
             >
               <Text style={styles.navItemIcon}>⚙️</Text>
               <Text style={styles.navItemTitle}>Settings</Text>
-              <Text style={styles.navItemSubtitle}>Biometrics & security</Text>
+              <Text style={styles.navItemSubtitle}>Biometrics &amp; security</Text>
             </TouchableOpacity>
           </View>
 
@@ -178,34 +270,6 @@ export default function DashboardScreen({ navigation }) {
           >
             <Text style={styles.lockButtonText}>🔒 Lock Vault</Text>
           </TouchableOpacity>
-
-          {/* State Machine Testing Controls */}
-          <View style={styles.stateControlsCard}>
-            <Text style={styles.stateControlsTitle}>
-              ScreenStateWrapper Controls (Testing):
-            </Text>
-            <View style={styles.stateButtonsRow}>
-              {Object.values(VIEW_STATES).map((st) => (
-                <TouchableOpacity
-                  key={st}
-                  style={[
-                    styles.statePill,
-                    activeState === st && styles.statePillActive,
-                  ]}
-                  onPress={() => setOverrideState(st)}
-                >
-                  <Text
-                    style={[
-                      styles.statePillText,
-                      activeState === st && styles.statePillTextActive,
-                    ]}
-                  >
-                    {st}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
         </View>
       </ScreenStateWrapper>
 
@@ -228,50 +292,110 @@ export default function DashboardScreen({ navigation }) {
 const styles = StyleSheet.create({
   outerContainer: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: COLORS.canvas,
   },
   content: {
-    paddingVertical: 12,
+    paddingVertical: 10,
+    paddingBottom: 88,
   },
   statusRow: {
-    marginBottom: 16,
+    marginBottom: 14,
     alignItems: 'flex-start',
   },
   offlineStatusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1E293B',
+    backgroundColor: COLORS.surface,
     paddingVertical: 6,
     paddingHorizontal: 12,
-    borderRadius: 20,
+    borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
+    ...SHADOWS.card,
   },
   offlineStatusDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#10B981',
+    backgroundColor: COLORS.volt,
+    borderWidth: 1,
+    borderColor: COLORS.obsidian,
     marginRight: 8,
   },
   offlineStatusText: {
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
     fontSize: 12,
     fontWeight: '600',
   },
   todayCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: COLORS.obsidian,
+    borderRadius: RADII.hero,
+    padding: 18,
     marginBottom: 24,
-    borderWidth: 1,
-    borderColor: '#334155',
+    ...SHADOWS.hero,
   },
   todayCardHeader: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: COLORS.inkOnDark,
+    marginBottom: 14,
+  },
+  overallSummaryBox: {
+    backgroundColor: COLORS.volt,
+    borderRadius: RADII.lg,
+    padding: 16,
     marginBottom: 12,
+    borderWidth: 1,
+    borderColor: COLORS.voltPressed,
+  },
+  overallHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  overallLabel: {
+    color: COLORS.voltText,
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  overallBadge: {
+    backgroundColor: COLORS.obsidian,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+  },
+  overallBadgeText: {
+    color: COLORS.volt,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  overallAmount: {
+    color: COLORS.voltText,
+    fontSize: 30,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    marginVertical: 4,
+  },
+  overallMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  overallAltText: {
+    color: COLORS.voltText,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  overallRateText: {
+    color: '#374151',
+    fontSize: 11,
+    fontWeight: '600',
   },
   cardsRow: {
     flexDirection: 'row',
@@ -279,47 +403,156 @@ const styles = StyleSheet.create({
   },
   balanceCard: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: RADII.lg,
     padding: 16,
     borderWidth: 1,
+    backgroundColor: COLORS.obsidianElevated,
+    borderColor: COLORS.obsidianBorder,
   },
   usdCard: {
-    backgroundColor: '#064E3B',
-    borderColor: '#059669',
+    borderTopWidth: 3,
+    borderTopColor: COLORS.volt,
   },
   nioCard: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#3B82F6',
+    borderTopWidth: 3,
+    borderTopColor: COLORS.blue,
   },
   currencyBadgeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  currencyBadge: {
-    color: '#E2E8F0',
-    fontSize: 13,
-    fontWeight: '700',
+  usdCurrencyBadge: {
+    color: COLORS.voltText,
+    backgroundColor: COLORS.volt,
+    fontSize: 11,
+    fontWeight: '800',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    overflow: 'hidden',
+  },
+  nioCurrencyBadge: {
+    color: COLORS.inkOnDark,
+    backgroundColor: COLORS.obsidianBorder,
+    fontSize: 11,
+    fontWeight: '800',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    overflow: 'hidden',
   },
   flagIcon: {
     fontSize: 14,
   },
   balanceAmount: {
-    color: '#FFFFFF',
+    color: COLORS.inkOnDark,
     fontSize: 22,
     fontWeight: '800',
     marginBottom: 4,
+    letterSpacing: -0.4,
   },
   balanceLabel: {
-    color: '#CBD5E1',
+    color: COLORS.inkOnDarkMuted,
     fontSize: 12,
+    fontWeight: '500',
   },
   sectionHeader: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#F8FAFC',
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
     marginBottom: 12,
+  },
+  incomeCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
+    padding: 16,
+    marginBottom: 22,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceBorderSubtle,
+    ...SHADOWS.card,
+  },
+  incomeHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  incomeHeaderText: {
+    flex: 1,
+  },
+  incomeTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
+  },
+  incomeSubtitle: {
+    fontSize: 12,
+    color: COLORS.inkSecondary,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  incomeActionPill: {
+    backgroundColor: COLORS.obsidian,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+  },
+  incomeActionPillText: {
+    color: COLORS.volt,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  incomeProgressWrap: {
+    marginTop: 12,
+  },
+  incomeTrack: {
+    height: 8,
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: RADII.pill,
+    overflow: 'hidden',
+    marginBottom: 6,
+  },
+  incomeFill: {
+    height: '100%',
+    backgroundColor: COLORS.blue,
+    borderRadius: RADII.pill,
+  },
+  incomeFillOverspent: {
+    backgroundColor: COLORS.danger,
+  },
+  incomeMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  incomePercentText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.blueText,
+  },
+  incomeRemainingText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  incomeTopCatsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10,
+  },
+  incomeCatChip: {
+    backgroundColor: COLORS.surfaceMuted,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+  },
+  incomeCatChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
   },
   navGrid: {
     flexDirection: 'row',
@@ -329,11 +562,12 @@ const styles = StyleSheet.create({
   },
   navItem: {
     width: '48%',
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorderSubtle,
+    ...SHADOWS.card,
   },
   navItemIcon: {
     fontSize: 24,
@@ -342,65 +576,27 @@ const styles = StyleSheet.create({
   navItemTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     marginBottom: 4,
   },
   navItemSubtitle: {
     fontSize: 12,
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
   },
   lockButton: {
-    backgroundColor: '#334155',
-    paddingVertical: 12,
-    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    paddingVertical: 13,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     marginBottom: 24,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceBorder,
+    ...SHADOWS.card,
   },
   lockButtonText: {
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     fontSize: 14,
-    fontWeight: '600',
-  },
-  stateControlsCard: {
-    backgroundColor: '#0F172A',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#334155',
-    alignItems: 'center',
-  },
-  stateControlsTitle: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '600',
-    marginBottom: 10,
-  },
-  stateButtonsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  statePill: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: '#1E293B',
-    borderWidth: 1,
-    borderColor: '#475569',
-  },
-  statePillActive: {
-    backgroundColor: '#0A84FF',
-    borderColor: '#0A84FF',
-  },
-  statePillText: {
-    fontSize: 11,
-    color: '#94A3B8',
-    fontWeight: '600',
-    textTransform: 'uppercase',
-  },
-  statePillTextActive: {
-    color: '#FFFFFF',
+    fontWeight: '700',
   },
   fabButton: {
     position: 'absolute',
@@ -409,19 +605,17 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#0A84FF',
+    backgroundColor: COLORS.volt,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#0A84FF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 8,
+    borderWidth: 2,
+    borderColor: COLORS.obsidian,
+    ...SHADOWS.fab,
   },
   fabIcon: {
     fontSize: 32,
-    color: '#FFFFFF',
-    fontWeight: '400',
+    color: COLORS.voltText,
+    fontWeight: '500',
     lineHeight: 34,
   },
 });

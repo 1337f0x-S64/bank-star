@@ -25,7 +25,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import ScreenStateWrapper from '../components/ScreenStateWrapper';
 import { useExpensesViewModel } from '../viewmodels/useExpensesViewModel';
 import { toMajorUnits } from '../../domain/calculations/MoneyMath';
-import { CURRENCIES, VIEW_STATES } from '../../domain/models/schemas';
+import { CURRENCIES } from '../../domain/models/schemas';
+import { COLORS, RADII, SHADOWS } from '../theme/theme';
 
 /**
  * Single Expense List Item Component.
@@ -216,7 +217,6 @@ function DeleteConfirmationModal({
  */
 export default function ExpenseHistoryScreen({ navigation }) {
   const vm = useExpensesViewModel();
-  const [overrideState, setOverrideState] = useState(null);
   const [pendingDeleteExpense, setPendingDeleteExpense] = useState(null);
 
   const { refresh } = vm;
@@ -258,8 +258,6 @@ export default function ExpenseHistoryScreen({ navigation }) {
     setPendingDeleteExpense(null);
   }, []);
 
-  const activeState = overrideState || vm.screenState;
-
   const renderItem = useCallback(
     ({ item }) => (
       <ExpenseListItem
@@ -276,7 +274,7 @@ export default function ExpenseHistoryScreen({ navigation }) {
     if (!vm.isLoadingMore) return <View style={styles.listFooterSpacer} />;
     return (
       <View style={styles.footerLoader} testID="history-footer-loader">
-        <ActivityIndicator size="small" color="#0A84FF" />
+        <ActivityIndicator size="small" color={COLORS.obsidian} />
       </View>
     );
   }, [vm.isLoadingMore]);
@@ -306,7 +304,7 @@ export default function ExpenseHistoryScreen({ navigation }) {
   return (
     <View style={styles.outerContainer}>
       <ScreenStateWrapper
-        state={activeState}
+        state={vm.screenState}
         loadingLabel="Loading encrypted expense records..."
         errorMessage={vm.errorMessage || 'Failed to retrieve expense history.'}
         errorDetails="Query execution error on expenses repository."
@@ -338,58 +336,112 @@ export default function ExpenseHistoryScreen({ navigation }) {
           </View>
 
           {/* Preset Category Filter Chip Selector */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterChipsRow}
-            style={styles.filterChipsContainer}
-            testID="category-filter-bar"
-          >
-            <TouchableOpacity
-              style={[
-                styles.filterChip,
-                (vm.selectedCategoryId === null || vm.selectedCategoryId === undefined) &&
-                  styles.filterChipActive,
-              ]}
-              onPress={() => vm.setSelectedCategoryId?.(null)}
-              accessibilityRole="button"
-              accessibilityLabel="Filter by All categories"
-              testID="category-filter-all"
-              activeOpacity={0.75}
+          <View style={styles.filterChipsWrapper}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterChipsRow}
+              style={styles.filterChipsContainer}
+              testID="category-filter-bar"
             >
-              <Text
+              <TouchableOpacity
                 style={[
-                  styles.filterChipText,
+                  styles.filterChip,
                   (vm.selectedCategoryId === null || vm.selectedCategoryId === undefined) &&
-                    styles.filterChipTextActive,
+                    styles.filterChipActive,
                 ]}
+                onPress={() => vm.setSelectedCategoryId?.(null)}
+                accessibilityRole="button"
+                accessibilityLabel="Filter by All categories"
+                testID="category-filter-all"
+                activeOpacity={0.75}
               >
-                All
-              </Text>
-            </TouchableOpacity>
-
-            {(vm.categories || []).map((cat) => {
-              const isSelected = String(vm.selectedCategoryId) === String(cat.id);
-              return (
-                <TouchableOpacity
-                  key={String(cat.id)}
-                  style={[styles.filterChip, isSelected && styles.filterChipActive]}
-                  onPress={() => vm.setSelectedCategoryId?.(cat.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Filter by ${cat.name}`}
-                  testID={`category-filter-${cat.id}`}
-                  activeOpacity={0.75}
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    (vm.selectedCategoryId === null || vm.selectedCategoryId === undefined) &&
+                      styles.filterChipTextActive,
+                  ]}
                 >
-                  <Text style={[styles.filterChipText, isSelected && styles.filterChipTextActive]}>
-                    {cat.name}
+                  All
+                </Text>
+              </TouchableOpacity>
+
+              {(vm.categories || []).map((cat) => {
+                const isSelected = String(vm.selectedCategoryId) === String(cat.id);
+                return (
+                  <TouchableOpacity
+                    key={String(cat.id)}
+                    style={[styles.filterChip, isSelected && styles.filterChipActive]}
+                    onPress={() => vm.setSelectedCategoryId?.(cat.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Filter by ${cat.name}`}
+                    testID={`category-filter-${cat.id}`}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.filterChipText, isSelected && styles.filterChipTextActive]}>
+                      {cat.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          {/* Category / Overall Summary Card */}
+          {vm.filteredTotals ? (
+            <View
+              style={styles.summaryCard}
+              testID="history-totals-card"
+              accessible
+              accessibilityLabel={`Overall total: ${vm.filteredTotals.overallFormatted}, USD: ${vm.filteredTotals.usdFormatted}, NIO: ${vm.filteredTotals.nioFormatted}`}
+            >
+              <View style={styles.summaryTopRow}>
+                <View style={styles.summaryTitleBlock}>
+                  <Text style={styles.summaryTitle}>
+                    {vm.selectedCategoryId !== null && vm.selectedCategoryId !== undefined
+                      ? `${vm.getCategoryName(vm.selectedCategoryId)} Summary`
+                      : 'Overall Expenses'}
                   </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                  <Text style={styles.summaryMeta} testID="history-totals-rate">
+                    {vm.filteredTotals.count}{' '}
+                    {vm.filteredTotals.count === 1 ? 'entry' : 'entries'}
+                    {vm.hasMore ? ' shown' : ''} • {vm.filteredTotals.rateLabel}
+                    {vm.filteredTotals.isFallbackRate ? ' (est.)' : ''}
+                  </Text>
+                </View>
+
+                <View style={styles.summaryOverallBlock}>
+                  <Text style={styles.summaryOverallAmount} testID="history-overall-amount">
+                    {vm.filteredTotals.overallFormatted}
+                  </Text>
+                  <Text style={styles.summaryOverallAlt} testID="history-overall-alt">
+                    ≈ {vm.filteredTotals.overallAltFormatted}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.summarySubtotalsRow}>
+                <View style={styles.summarySubtotalItem}>
+                  <Text style={styles.summaryUsdBadge}>USD</Text>
+                  <Text style={styles.summarySubtotalText} testID="history-usd-amount">
+                    {vm.filteredTotals.usdFormatted}
+                  </Text>
+                </View>
+                <View style={styles.summarySubtotalDivider} />
+                <View style={styles.summarySubtotalItem}>
+                  <Text style={styles.summaryNioBadge}>NIO</Text>
+                  <Text style={styles.summarySubtotalText} testID="history-nio-amount">
+                    {vm.filteredTotals.nioFormatted}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ) : null}
 
           {/* Chronological Expenses FlatList */}
           <FlatList
+            style={styles.expensesList}
             data={vm.filteredExpenses ?? vm.expenses}
             keyExtractor={(item) => String(item.id)}
             renderItem={renderItem}
@@ -403,34 +455,6 @@ export default function ExpenseHistoryScreen({ navigation }) {
             showsVerticalScrollIndicator={false}
             testID="expenses-flatlist"
           />
-
-          {/* State Machine Testing Controls */}
-          <View style={styles.stateControlsCard}>
-            <Text style={styles.stateControlsTitle}>
-              ScreenStateWrapper Controls (Testing):
-            </Text>
-            <View style={styles.stateButtonsRow}>
-              {Object.values(VIEW_STATES).map((st) => (
-                <TouchableOpacity
-                  key={st}
-                  style={[
-                    styles.statePill,
-                    activeState === st && styles.statePillActive,
-                  ]}
-                  onPress={() => setOverrideState(st)}
-                >
-                  <Text
-                    style={[
-                      styles.statePillText,
-                      activeState === st && styles.statePillTextActive,
-                    ]}
-                  >
-                    {st}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
         </View>
       </ScreenStateWrapper>
 
@@ -462,106 +486,213 @@ export default function ExpenseHistoryScreen({ navigation }) {
 const styles = StyleSheet.create({
   outerContainer: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: COLORS.canvas,
+  },
+  filterChipsWrapper: {
+    flexShrink: 0,
+    minHeight: 44,
+    marginBottom: 10,
+    justifyContent: 'center',
   },
   filterChipsContainer: {
     flexGrow: 0,
-    marginBottom: 10,
+    flexShrink: 0,
   },
   filterChipsRow: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 0,
+    paddingVertical: 4,
     gap: 8,
     alignItems: 'center',
   },
   filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: '#1E293B',
+    minHeight: 34,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
   },
   filterChipActive: {
-    backgroundColor: '#0A84FF',
-    borderColor: '#38BDF8',
+    backgroundColor: COLORS.obsidian,
+    borderColor: COLORS.obsidian,
   },
   filterChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#94A3B8',
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
   },
   filterChipTextActive: {
-    color: '#FFFFFF',
+    color: COLORS.inkOnDark,
+  },
+  expensesList: {
+    flex: 1,
+  },
+  summaryCard: {
+    marginBottom: 12,
+    backgroundColor: COLORS.obsidian,
+    borderRadius: RADII.lg,
+    padding: 14,
+    ...SHADOWS.card,
+  },
+  summaryTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: COLORS.volt,
+    borderRadius: RADII.md,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+  },
+  summaryTitleBlock: {
+    flex: 1,
+    marginRight: 10,
+  },
+  summaryTitle: {
+    color: COLORS.voltText,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  summaryMeta: {
+    color: '#374151',
+    fontSize: 11,
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  summaryOverallBlock: {
+    alignItems: 'flex-end',
+  },
+  summaryOverallAmount: {
+    color: COLORS.voltText,
+    fontSize: 21,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  summaryOverallAlt: {
+    color: '#374151',
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  summarySubtotalsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.obsidianElevated,
+    borderRadius: RADII.md,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: COLORS.obsidianBorder,
+  },
+  summarySubtotalItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  summarySubtotalDivider: {
+    width: 1,
+    height: 16,
+    backgroundColor: COLORS.obsidianBorder,
+    marginHorizontal: 10,
+  },
+  summaryUsdBadge: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.voltText,
+    backgroundColor: COLORS.volt,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    overflow: 'hidden',
+  },
+  summaryNioBadge: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.inkOnDark,
+    backgroundColor: COLORS.obsidianBorder,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    overflow: 'hidden',
+  },
+  summarySubtotalText: {
+    color: COLORS.inkOnDark,
+    fontSize: 13,
+    fontWeight: '700',
   },
   content: {
     flex: 1,
-    paddingTop: 12,
+    paddingTop: 6,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   headerTitle: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
   },
   headerSubtitle: {
     fontSize: 12,
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
     marginTop: 2,
+    fontWeight: '500',
   },
   backButton: {
-    backgroundColor: '#1E293B',
+    backgroundColor: COLORS.surface,
     paddingVertical: 8,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
   },
   backButtonText: {
-    color: '#38BDF8',
+    color: COLORS.inkPrimary,
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   listContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 80,
+    paddingBottom: 88,
   },
   card: {
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
-    padding: 14,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorderSubtle,
+    ...SHADOWS.card,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   categoryBadge: {
-    backgroundColor: '#0F2D4A',
-    paddingVertical: 3,
+    backgroundColor: COLORS.surfaceMuted,
+    paddingVertical: 4,
     paddingHorizontal: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#0284C7',
+    borderRadius: RADII.pill,
   },
   categoryBadgeText: {
-    color: '#38BDF8',
+    color: COLORS.inkPrimary,
     fontSize: 12,
     fontWeight: '700',
   },
   dateText: {
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   cardBody: {
     flexDirection: 'row',
@@ -574,12 +705,12 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   descriptionText: {
-    color: '#F8FAFC',
-    fontSize: 14,
-    fontWeight: '500',
+    color: COLORS.inkPrimary,
+    fontSize: 15,
+    fontWeight: '600',
   },
   placeholderDescription: {
-    color: '#64748B',
+    color: COLORS.inkTertiary,
     fontStyle: 'italic',
   },
   amountContainer: {
@@ -587,28 +718,28 @@ const styles = StyleSheet.create({
   },
   currencyPill: {
     paddingVertical: 2,
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     borderRadius: 6,
-    marginBottom: 2,
+    marginBottom: 3,
   },
   usdPill: {
-    backgroundColor: '#064E3B',
+    backgroundColor: COLORS.emeraldSoft,
   },
   nioPill: {
-    backgroundColor: '#1E3A8A',
+    backgroundColor: COLORS.blueSoft,
   },
   currencyPillText: {
     fontSize: 10,
     fontWeight: '700',
   },
   usdPillText: {
-    color: '#A7F3D0',
+    color: COLORS.emeraldText,
   },
   nioPillText: {
-    color: '#BFDBFE',
+    color: COLORS.blueText,
   },
   amountText: {
-    color: '#FFFFFF',
+    color: COLORS.inkPrimary,
     fontSize: 18,
     fontWeight: '800',
   },
@@ -616,39 +747,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: 8,
-    paddingTop: 8,
+    paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#334155',
+    borderTopColor: COLORS.surfaceBorder,
   },
   actionButton: {
     paddingVertical: 6,
     paddingHorizontal: 12,
-    borderRadius: 6,
-    backgroundColor: '#334155',
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surfaceMuted,
   },
   editButtonText: {
-    color: '#E2E8F0',
+    color: COLORS.inkPrimary,
     fontSize: 12,
     fontWeight: '600',
   },
   deleteActionButton: {
-    backgroundColor: '#450A0A',
-    borderWidth: 1,
-    borderColor: '#991B1B',
+    backgroundColor: COLORS.dangerSoft,
   },
   deleteButtonText: {
-    color: '#FCA5A5',
+    color: COLORS.dangerText,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   emptyContainer: {
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
     padding: 32,
     alignItems: 'center',
     marginTop: 20,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorderSubtle,
+    ...SHADOWS.card,
   },
   emptyIcon: {
     fontSize: 44,
@@ -657,23 +787,23 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
     textAlign: 'center',
     marginBottom: 16,
   },
   emptyAddButton: {
-    backgroundColor: '#0A84FF',
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 8,
+    backgroundColor: COLORS.volt,
+    paddingVertical: 11,
+    paddingHorizontal: 22,
+    borderRadius: RADII.pill,
   },
   emptyAddButtonText: {
-    color: '#FFFFFF',
+    color: COLORS.voltText,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -684,74 +814,29 @@ const styles = StyleSheet.create({
   listFooterSpacer: {
     height: 16,
   },
-  stateControlsCard: {
-    backgroundColor: '#0F172A',
-    borderRadius: 12,
-    padding: 12,
-    marginHorizontal: 16,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: '#334155',
-    alignItems: 'center',
-  },
-  stateControlsTitle: {
-    fontSize: 11,
-    color: '#64748B',
-    fontWeight: '600',
-    marginBottom: 8,
-  },
-  stateButtonsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  statePill: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    backgroundColor: '#1E293B',
-    borderWidth: 1,
-    borderColor: '#475569',
-  },
-  statePillActive: {
-    backgroundColor: '#0A84FF',
-    borderColor: '#0A84FF',
-  },
-  statePillText: {
-    fontSize: 10,
-    color: '#94A3B8',
-    fontWeight: '600',
-    textTransform: 'uppercase',
-  },
-  statePillTextActive: {
-    color: '#FFFFFF',
-  },
   fabButton: {
     position: 'absolute',
     bottom: 24,
     right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#0A84FF',
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: COLORS.volt,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#0A84FF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 8,
+    borderWidth: 2,
+    borderColor: COLORS.obsidian,
+    ...SHADOWS.fab,
   },
   fabIcon: {
     fontSize: 30,
-    color: '#FFFFFF',
-    fontWeight: '400',
+    color: COLORS.voltText,
+    fontWeight: '600',
     lineHeight: 32,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    backgroundColor: 'rgba(20, 22, 25, 0.55)',
   },
   modalCenterContainer: {
     ...StyleSheet.absoluteFillObject,
@@ -762,28 +847,22 @@ const styles = StyleSheet.create({
   dialogCard: {
     width: '100%',
     maxWidth: 360,
-    backgroundColor: '#1E293B',
-    borderRadius: 18,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#334155',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    elevation: 12,
+    borderColor: COLORS.surfaceBorder,
+    ...SHADOWS.hero,
   },
   dialogIconContainer: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: '#450A0A',
+    backgroundColor: COLORS.dangerSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#991B1B',
   },
   dialogIcon: {
     fontSize: 26,
@@ -791,25 +870,25 @@ const styles = StyleSheet.create({
   dialogTitle: {
     fontSize: 19,
     fontWeight: '800',
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     marginBottom: 8,
     textAlign: 'center',
   },
   dialogMessage: {
     fontSize: 13,
-    color: '#CBD5E1',
+    color: COLORS.inkSecondary,
     textAlign: 'center',
     lineHeight: 18,
     marginBottom: 16,
   },
   dialogExpenseSummary: {
     width: '100%',
-    backgroundColor: '#0F172A',
-    borderRadius: 10,
+    backgroundColor: COLORS.canvas,
+    borderRadius: RADII.md,
     padding: 12,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
   },
   dialogSummaryRow: {
     flexDirection: 'row',
@@ -818,12 +897,12 @@ const styles = StyleSheet.create({
   },
   dialogSummaryLabel: {
     fontSize: 12,
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
     fontWeight: '500',
   },
   dialogSummaryValue: {
     fontSize: 12,
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     fontWeight: '700',
   },
   dialogActions: {
@@ -834,20 +913,20 @@ const styles = StyleSheet.create({
   dialogCancelButton: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 10,
-    backgroundColor: '#334155',
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surfaceMuted,
     alignItems: 'center',
   },
   dialogCancelText: {
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     fontSize: 14,
     fontWeight: '600',
   },
   dialogConfirmButton: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 10,
-    backgroundColor: '#DC2626',
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.danger,
     alignItems: 'center',
   },
   dialogConfirmText: {

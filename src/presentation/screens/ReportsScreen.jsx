@@ -20,7 +20,8 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import ScreenStateWrapper from '../components/ScreenStateWrapper';
 import { useSummaryViewModel } from '../viewmodels/useSummaryViewModel';
-import { PERIOD_TYPES } from '../../domain/models/schemas';
+import { CURRENCIES, PERIOD_TYPES } from '../../domain/models/schemas';
+import { COLORS, RADII, SHADOWS } from '../theme/theme';
 
 const PERIOD_OPTIONS = [
   { key: PERIOD_TYPES.DAILY, label: 'Day' },
@@ -71,12 +72,32 @@ function ReportsScreenContent({ navigation, vm }) {
     summary,
     usdFormatted,
     nioFormatted,
+    preferredCurrency,
     convertedSummary,
     chartData,
     screenState,
     errorMessage,
     refresh,
   } = vm;
+
+  const primaryOverallCurrency =
+    preferredCurrency === CURRENCIES.NIO
+      ? CURRENCIES.NIO
+      : preferredCurrency === CURRENCIES.USD
+      ? CURRENCIES.USD
+      : convertedSummary?.targetCurrency || CURRENCIES.NIO;
+
+  const primaryOverallFormatted =
+    preferredCurrency === CURRENCIES.NIO
+      ? convertedSummary?.totalNIOFormatted || convertedSummary?.combinedFormatted
+      : preferredCurrency === CURRENCIES.USD
+      ? convertedSummary?.totalUSDFormatted || convertedSummary?.combinedFormatted
+      : convertedSummary?.combinedFormatted;
+
+  const altOverallFormatted =
+    primaryOverallCurrency === CURRENCIES.NIO
+      ? convertedSummary?.totalUSDFormatted
+      : convertedSummary?.totalNIOFormatted;
 
   useFocusEffect(
     useCallback(() => {
@@ -175,19 +196,50 @@ function ReportsScreenContent({ navigation, vm }) {
           </TouchableOpacity>
         </View>
 
+        {/* Overall Period Summatory Card (USD + NIO combined) */}
+        {convertedSummary ? (
+          <View style={styles.convertedCard} testID="converted-combined-card">
+            <View style={styles.convertedHeaderRow}>
+              <Text style={styles.convertedTitle}>
+                Overall Period Total ({primaryOverallCurrency})
+              </Text>
+              <View style={styles.convertedBadge}>
+                <Text style={styles.convertedBadgeText}>COMBINED</Text>
+              </View>
+            </View>
+            <Text style={styles.convertedAmount} testID="converted-combined-amount">
+              {primaryOverallFormatted}
+            </Text>
+            {altOverallFormatted ? (
+              <Text style={styles.convertedAltText} testID="converted-combined-alt">
+                ≈ {altOverallFormatted}
+              </Text>
+            ) : null}
+            <Text style={styles.convertedMeta} testID="converted-rate-label">
+              Rate: {convertedSummary.rateLabel}
+              {convertedSummary.isFallback ? ' (fallback)' : ''}
+              {convertedSummary.effectiveAt ? ` • Saved ${convertedSummary.effectiveAt}` : ''}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.disclaimerText} testID="currency-isolation-note">
+            USD and NIO subtotals are strictly isolated using exact integer minor-unit arithmetic.
+          </Text>
+        )}
+
         {/* Dual Summary Cards: Large USD Card & Large NIO Card */}
         <View style={styles.cardsContainer}>
           <View style={[styles.currencyCard, styles.usdCard]} testID="usd-summary-card">
             <View style={styles.cardHeaderRow}>
               <Text style={styles.usdBadge}>USD</Text>
-              <Text style={styles.entryCountText} testID="usd-entry-count">
+              <Text style={styles.usdEntryCountText} testID="usd-entry-count">
                 {summary.usdCount || 0} {summary.usdCount === 1 ? 'expense' : 'expenses'}
               </Text>
             </View>
             <Text style={styles.usdAmountText} testID="usd-subtotal-amount">
               {usdFormatted}
             </Text>
-            <Text style={styles.cardSubtitle}>US Dollars Subtotal</Text>
+            <Text style={styles.usdCardSubtitle}>US Dollars Subtotal</Text>
           </View>
 
           <View style={[styles.currencyCard, styles.nioCard]} testID="nio-summary-card">
@@ -204,31 +256,48 @@ function ReportsScreenContent({ navigation, vm }) {
           </View>
         </View>
 
-        {/* Optional Converted Combined Total (only rendered if active exchange rate is saved) */}
-        {convertedSummary ? (
-          <View style={styles.convertedCard} testID="converted-combined-card">
-            <Text style={styles.convertedTitle}>
-              Estimated Combined Total ({convertedSummary.targetCurrency})
-            </Text>
-            <Text style={styles.convertedAmount} testID="converted-combined-amount">
-              {convertedSummary.combinedFormatted}
-            </Text>
-            <Text style={styles.convertedMeta} testID="converted-rate-label">
-              Rate: {convertedSummary.rateLabel}
-              {convertedSummary.effectiveAt ? ` • Saved ${convertedSummary.effectiveAt}` : ''}
-            </Text>
-          </View>
-        ) : (
-          <Text style={styles.disclaimerText} testID="currency-isolation-note">
-            USD and NIO subtotals are strictly isolated using exact integer minor-unit arithmetic.
-          </Text>
-        )}
-
-        {/* Category Breakdown Bar Chart (USD & NIO strictly separated) */}
+        {/* Category Breakdown Bar Chart (Overall + Separated USD & NIO) */}
         <View style={styles.chartCard} testID="category-bar-chart">
           <Text style={styles.chartTitle}>Category Spending Breakdown</Text>
 
-          <Text style={styles.chartSectionLabel}>USD by Category</Text>
+          {Array.isArray(chartData?.overallBars) ? (
+            <View style={styles.overallChartSection} testID="overall-category-section">
+              <Text style={styles.chartSectionLabel}>
+                Overall by Category ({preferredCurrency || 'USD'})
+              </Text>
+              {chartData.overallBars.length > 0 ? (
+                chartData.overallBars.map((bar) => (
+                  <View
+                    key={`overall-bar-${bar.categoryId}`}
+                    style={styles.barRow}
+                    testID={`overall-bar-${bar.categoryId}`}
+                  >
+                    <View style={styles.barLabelRow}>
+                      <Text style={styles.barCategoryName}>{bar.categoryName}</Text>
+                      <Text style={styles.barAmount}>
+                        {bar.amountFormatted}
+                        {bar.altFormatted ? ` (≈ ${bar.altFormatted})` : ''}
+                      </Text>
+                    </View>
+                    <View style={styles.barTrack}>
+                      <View style={[styles.barFillOverall, { width: `${bar.percent}%` }]} />
+                    </View>
+                  </View>
+                ))
+              ) : (
+                <Text style={styles.chartEmptyText}>No expenses in this period.</Text>
+              )}
+            </View>
+          ) : null}
+
+          <Text
+            style={[
+              styles.chartSectionLabel,
+              Array.isArray(chartData?.overallBars) && styles.chartSectionSpacer,
+            ]}
+          >
+            USD by Category
+          </Text>
           {chartData?.usdBars?.length > 0 ? (
             chartData.usdBars.map((bar) => (
               <View
@@ -279,7 +348,7 @@ function ReportsScreenContent({ navigation, vm }) {
 
 const styles = StyleSheet.create({
   content: {
-    paddingVertical: 12,
+    paddingVertical: 6,
     paddingBottom: 28,
   },
   header: {
@@ -290,71 +359,72 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 22,
-    fontWeight: '700',
-    color: '#F8FAFC',
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
   },
   backButton: {
-    backgroundColor: '#1E293B',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    backgroundColor: COLORS.surface,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
   },
   backButtonText: {
-    color: '#38BDF8',
+    color: COLORS.inkPrimary,
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   periodTabs: {
     flexDirection: 'row',
-    backgroundColor: '#1E293B',
-    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.pill,
     padding: 4,
-    marginBottom: 16,
+    marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorder,
+    ...SHADOWS.card,
   },
   periodTab: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 9,
     alignItems: 'center',
-    borderRadius: 8,
+    borderRadius: RADII.pill,
   },
   periodTabActive: {
-    backgroundColor: '#0A84FF',
+    backgroundColor: COLORS.obsidian,
   },
   periodTabText: {
     fontSize: 13,
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
     fontWeight: '600',
   },
   periodTabTextActive: {
-    color: '#FFFFFF',
+    color: COLORS.inkOnDark,
+    fontWeight: '700',
   },
   stepperCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#1E293B',
-    borderRadius: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
     padding: 12,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorderSubtle,
+    ...SHADOWS.card,
   },
   stepperButton: {
-    backgroundColor: '#0F172A',
+    backgroundColor: COLORS.surfaceMuted,
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#334155',
+    borderRadius: RADII.pill,
   },
   stepperButtonText: {
-    color: '#38BDF8',
-    fontSize: 13,
-    fontWeight: '600',
+    color: COLORS.inkPrimary,
+    fontSize: 12,
+    fontWeight: '700',
   },
   dateHeaderContainer: {
     flex: 1,
@@ -364,33 +434,34 @@ const styles = StyleSheet.create({
   dateRangeText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
     textAlign: 'center',
   },
   periodBadgeText: {
     fontSize: 11,
-    color: '#94A3B8',
-    marginTop: 4,
+    color: COLORS.inkSecondary,
+    marginTop: 3,
     fontWeight: '600',
   },
   cardsContainer: {
-    gap: 14,
+    gap: 12,
     marginBottom: 16,
   },
   currencyCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
+    backgroundColor: COLORS.obsidian,
+    borderRadius: RADII.xl,
     padding: 20,
-    borderWidth: 1,
-    borderColor: '#334155',
+    ...SHADOWS.hero,
   },
   usdCard: {
-    borderLeftWidth: 4,
-    borderLeftColor: '#34D399',
+    borderTopWidth: 5,
+    borderTopColor: COLORS.volt,
   },
   nioCard: {
-    borderLeftWidth: 4,
-    borderLeftColor: '#60A5FA',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceBorderSubtle,
+    ...SHADOWS.card,
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -400,139 +471,193 @@ const styles = StyleSheet.create({
   },
   usdBadge: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#34D399',
-    backgroundColor: 'rgba(52, 211, 153, 0.14)',
-    paddingHorizontal: 8,
+    fontWeight: '800',
+    color: COLORS.voltText,
+    backgroundColor: COLORS.volt,
+    paddingHorizontal: 10,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: RADII.pill,
     overflow: 'hidden',
   },
   nioBadge: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#60A5FA',
-    backgroundColor: 'rgba(96, 165, 250, 0.14)',
-    paddingHorizontal: 8,
+    fontWeight: '800',
+    color: COLORS.blueText,
+    backgroundColor: COLORS.blueSoft,
+    paddingHorizontal: 10,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: RADII.pill,
     overflow: 'hidden',
   },
   entryCountText: {
     fontSize: 12,
-    color: '#94A3B8',
-    fontWeight: '500',
+    color: COLORS.inkSecondary,
+    fontWeight: '600',
+  },
+  usdEntryCountText: {
+    fontSize: 12,
+    color: COLORS.inkOnDarkMuted,
+    fontWeight: '600',
   },
   usdAmountText: {
     fontSize: 32,
     fontWeight: '800',
-    color: '#34D399',
+    color: COLORS.inkOnDark,
     marginBottom: 4,
+    letterSpacing: -0.5,
   },
   nioAmountText: {
     fontSize: 32,
     fontWeight: '800',
-    color: '#60A5FA',
+    color: COLORS.inkPrimary,
     marginBottom: 4,
+    letterSpacing: -0.5,
   },
   cardSubtitle: {
     fontSize: 12,
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
+    fontWeight: '500',
+  },
+  usdCardSubtitle: {
+    fontSize: 12,
+    color: COLORS.inkOnDarkMuted,
     fontWeight: '500',
   },
   convertedCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#475569',
+    backgroundColor: COLORS.volt,
+    borderRadius: RADII.xl,
+    padding: 18,
+    marginBottom: 14,
+    borderWidth: 1.5,
+    borderColor: COLORS.obsidian,
     alignItems: 'center',
+    ...SHADOWS.card,
+  },
+  convertedHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  convertedBadge: {
+    backgroundColor: COLORS.obsidian,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+  },
+  convertedBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.volt,
+    letterSpacing: 0.4,
   },
   convertedTitle: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#CBD5E1',
-    marginBottom: 4,
+    fontWeight: '800',
+    color: COLORS.voltText,
   },
   convertedAmount: {
-    fontSize: 22,
+    fontSize: 32,
+    fontWeight: '800',
+    color: COLORS.voltText,
+    letterSpacing: -0.5,
+    marginBottom: 2,
+  },
+  convertedAltText: {
+    fontSize: 13,
     fontWeight: '700',
-    color: '#FBBF24',
+    color: COLORS.voltText,
     marginBottom: 4,
   },
   convertedMeta: {
     fontSize: 11,
-    color: '#94A3B8',
+    color: '#374151',
+    fontWeight: '600',
     textAlign: 'center',
   },
   disclaimerText: {
     fontSize: 12,
-    color: '#64748B',
+    color: COLORS.inkSecondary,
     textAlign: 'center',
     fontStyle: 'italic',
-    marginTop: 4,
+    marginBottom: 14,
   },
   chartCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
-    padding: 16,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
+    padding: 18,
     marginTop: 16,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: COLORS.surfaceBorderSubtle,
+    ...SHADOWS.card,
   },
   chartTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#F8FAFC',
-    marginBottom: 12,
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
+    marginBottom: 14,
+  },
+  overallChartSection: {
+    backgroundColor: COLORS.voltSoft,
+    borderRadius: RADII.lg,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.volt,
   },
   chartSectionLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: COLORS.inkSecondary,
     textTransform: 'uppercase',
-    marginBottom: 8,
+    letterSpacing: 0.6,
+    marginBottom: 10,
   },
   chartSectionSpacer: {
-    marginTop: 14,
+    marginTop: 16,
   },
   barRow: {
-    marginBottom: 10,
+    marginBottom: 12,
   },
   barLabelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 5,
   },
   barCategoryName: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#E2E8F0',
+    color: COLORS.inkPrimary,
   },
   barAmount: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: COLORS.inkPrimary,
   },
   barTrack: {
     height: 8,
-    backgroundColor: '#0F172A',
+    backgroundColor: COLORS.surfaceMuted,
     borderRadius: 999,
     overflow: 'hidden',
   },
+  barFillOverall: {
+    height: '100%',
+    backgroundColor: COLORS.blue,
+    borderRadius: 999,
+  },
   barFillUsd: {
     height: '100%',
-    backgroundColor: '#10B981',
+    backgroundColor: COLORS.emerald,
     borderRadius: 999,
   },
   barFillNio: {
     height: '100%',
-    backgroundColor: '#3B82F6',
+    backgroundColor: COLORS.obsidian,
     borderRadius: 999,
   },
   chartEmptyText: {
     fontSize: 12,
-    color: '#64748B',
+    color: COLORS.inkTertiary,
     fontStyle: 'italic',
     marginBottom: 6,
   },

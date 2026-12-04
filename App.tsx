@@ -7,6 +7,7 @@ import {
   getCipherVersion,
   closeDatabase,
 } from './src/data/database/SqlCipherClient';
+import { seedDummyDataIfNeeded } from './src/data/seed/DummyDataSeeder';
 import { VIEW_STATES } from './src/domain/models/schemas';
 import { AppLifecycleProvider } from './src/presentation/context/AppLifecycleContext';
 import AppNavigator from './src/presentation/navigation/AppNavigator';
@@ -21,6 +22,11 @@ export default function App() {
     async function initEncryptedStorage() {
       try {
         await initializeDatabase({ runMigrations: true });
+        try {
+          await seedDummyDataIfNeeded();
+        } catch (seedError: any) {
+          console.warn('[App] Demo data seeding skipped:', seedError?.message);
+        }
         if (isMounted) {
           const version = getCipherVersion();
           setViewState(VIEW_STATES.SUCCESS);
@@ -46,9 +52,9 @@ export default function App() {
   if (viewState === VIEW_STATES.LOADING) {
     return (
       <View style={styles.container}>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <View style={styles.card}>
-          <ActivityIndicator size="large" color="#0A84FF" />
+          <ActivityIndicator size="large" color="#141619" />
           <Text style={styles.title}>Initializing Encrypted Vault</Text>
           <Text style={styles.subtitle}>Verifying SQLCipher & SecureStore Key...</Text>
         </View>
@@ -59,7 +65,7 @@ export default function App() {
   if (viewState === VIEW_STATES.ERROR) {
     return (
       <View style={styles.container}>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <View style={styles.card}>
           <View style={styles.badgeError}>
             <Text style={styles.badgeText}>Security Guardrail Enforced</Text>
@@ -76,7 +82,7 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <AppLifecycleProvider>
         <AppNavigator />
       </AppLifecycleProvider>
@@ -87,7 +93,7 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#F5F6F8',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -95,22 +101,27 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 400,
-    backgroundColor: '#1E293B',
-    borderRadius: 16,
-    padding: 24,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 28,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#E5E7EB',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 3,
   },
   badgeError: {
-    backgroundColor: '#991B1B',
+    backgroundColor: '#FEE2E2',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 9999,
     marginBottom: 16,
   },
   badgeText: {
-    color: '#FFFFFF',
+    color: '#B91C1C',
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.5,
@@ -119,24 +130,25 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: '#141619',
+    marginTop: 14,
     marginBottom: 8,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: 14,
-    color: '#94A3B8',
+    color: '#6B7280',
     textAlign: 'center',
   },
   errorText: {
     fontSize: 14,
-    color: '#FCA5A5',
+    color: '#B91C1C',
     textAlign: 'center',
     marginBottom: 12,
   },
   errorDetails: {
     fontSize: 12,
-    color: '#EF4444',
+    color: '#DC2626',
     textAlign: 'center',
     fontFamily: 'monospace',
   },

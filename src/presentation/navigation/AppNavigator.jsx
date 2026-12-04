@@ -28,6 +28,7 @@ import AddEditExpenseScreen from '../screens/AddEditExpenseScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 import ConverterScreen from '../screens/ConverterScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import IncomeScreen from '../screens/IncomeScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -36,14 +37,16 @@ const Stack = createNativeStackNavigator();
  */
 const screenOptions = {
   headerStyle: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#F5F6F8',
   },
-  headerTintColor: '#F8FAFC',
+  headerTintColor: '#141619',
   headerTitleStyle: {
     fontWeight: '700',
+    color: '#141619',
   },
+  headerShadowVisible: false,
   contentStyle: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#F5F6F8',
   },
 };
 
@@ -74,7 +77,7 @@ function AppNavigatorContent() {
   }, [resumeCount, isSessionLocked, biometricLockEnabled, navigationRef]);
 
   if (!isSettingsHydrated) {
-    return <View style={{ flex: 1, backgroundColor: '#0F172A' }} />;
+    return <View style={{ flex: 1, backgroundColor: '#F5F6F8' }} />;
   }
 
   return (
@@ -121,6 +124,13 @@ function AppNavigatorContent() {
           component={ReportsScreen}
           options={{
             title: 'Spending Reports',
+          }}
+        />
+        <Stack.Screen
+          name="Income"
+          component={IncomeScreen}
+          options={{
+            title: 'Income & Budget',
           }}
         />
         <Stack.Screen

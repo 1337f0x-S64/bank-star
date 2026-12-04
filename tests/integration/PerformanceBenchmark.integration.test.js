@@ -94,7 +94,7 @@ describe('Issue #17: 1,000-Record Performance Benchmark & SQLite Stress Test (NF
     try {
       await db.execAsync('PRAGMA journal_mode = WAL;');
       const migrationResult = await migrateDatabase(db);
-      expect(migrationResult.finalVersion).toBe(1);
+      expect(migrationResult.finalVersion).toBe(2);
 
       await seedBenchmarkDatabase(db, 1000, referenceDate);
 

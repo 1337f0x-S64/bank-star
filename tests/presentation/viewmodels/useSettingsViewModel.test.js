@@ -13,6 +13,7 @@ import { CURRENCIES, VIEW_STATES } from '../../../src/domain/models/schemas';
 describe('useSettingsViewModel (FR-23, NFR-03)', () => {
   let mockSettingsRepo;
   let mockDbClient;
+  let mockDummyDataSeeder;
 
   function TestSettingsHookConsumer({ options, hookRef }) {
     hookRef.current = useSettingsViewModel(options);
@@ -32,6 +33,11 @@ describe('useSettingsViewModel (FR-23, NFR-03)', () => {
     mockDbClient = {
       isInitialized: jest.fn().mockReturnValue(true),
       getCipherVersion: jest.fn().mockReturnValue('4.6.1'),
+    };
+
+    mockDummyDataSeeder = {
+      seedDummyData: jest.fn().mockResolvedValue({ insertedCount: 22, totalDummyCount: 22 }),
+      clearDummyData: jest.fn().mockResolvedValue({ deletedCount: 22 }),
     };
   });
 
@@ -120,6 +126,44 @@ describe('useSettingsViewModel (FR-23, NFR-03)', () => {
     expect(ok).toBe(true);
     expect(hookRef.current.biometricLockEnabled).toBe(false);
     expect(mockSettingsRepo.setBiometricLockEnabled).toHaveBeenCalledWith(false);
+
+    act(() => {
+      tree.unmount();
+    });
+  });
+
+  it('loads and clears dummy data via dummyDataSeeder and updates statusMessage', async () => {
+    const hookRef = { current: null };
+    let tree;
+
+    await act(async () => {
+      tree = renderer.create(
+        <TestSettingsHookConsumer
+          options={{
+            settingsRepository: mockSettingsRepo,
+            dbClient: mockDbClient,
+            dummyDataSeeder: mockDummyDataSeeder,
+          }}
+          hookRef={hookRef}
+        />
+      );
+    });
+
+    let loadOk;
+    await act(async () => {
+      loadOk = await hookRef.current.loadDummyData();
+    });
+    expect(loadOk).toBe(true);
+    expect(mockDummyDataSeeder.seedDummyData).toHaveBeenCalledTimes(1);
+    expect(hookRef.current.statusMessage).toMatch(/Loaded 22 sample expenses/);
+
+    let clearOk;
+    await act(async () => {
+      clearOk = await hookRef.current.clearDummyData();
+    });
+    expect(clearOk).toBe(true);
+    expect(mockDummyDataSeeder.clearDummyData).toHaveBeenCalledTimes(1);
+    expect(hookRef.current.statusMessage).toMatch(/Cleared 22 sample expenses/);
 
     act(() => {
       tree.unmount();

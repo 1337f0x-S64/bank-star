@@ -16,10 +16,23 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import defaultSummaryService from '../../domain/services/SummaryService';
 import defaultExpenseRepository from '../../data/repositories/ExpenseRepository';
+import defaultCurrencyService, {
+  DEFAULT_FALLBACK_USD_TO_NIO_RATE,
+  combineDualCurrencyTotals,
+} from '../../domain/services/CurrencyService';
+import defaultAppSettingsRepository from '../../data/repositories/AppSettingsRepository';
 import { PERIOD_TYPES, VIEW_STATES, CURRENCIES } from '../../domain/models/schemas';
-import { add, toMajorUnits } from '../../domain/calculations/MoneyMath';
+import { toMajorUnits } from '../../domain/calculations/MoneyMath';
 import { parseLocalDate } from '../../utils/calendar';
 import { useOptionalAppLifecycle } from '../context/AppLifecycleContext';
+
+const FALLBACK_EXCHANGE_RATE = Object.freeze({
+  from_currency: CURRENCIES.USD,
+  to_currency: CURRENCIES.NIO,
+  rate: DEFAULT_FALLBACK_USD_TO_NIO_RATE || 36.5,
+  effective_at: null,
+  isFallback: true,
+});
 
 const MONTH_NAMES_SHORT = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -94,43 +107,9 @@ export function stepReferenceDate(currentDate, period, direction) {
  * @returns {object|null}
  */
 export function computeConvertedTotal(totalUSDMinor, totalNIOMinor, exchangeRate) {
-  if (
-    !exchangeRate ||
-    typeof exchangeRate.rate !== 'number' ||
-    !Number.isFinite(exchangeRate.rate) ||
-    exchangeRate.rate <= 0
-  ) {
-    return null;
+  if (typeof combineDualCurrencyTotals === 'function') {
+    return combineDualCurrencyTotals(totalUSDMinor, totalNIOMinor, exchangeRate);
   }
-
-  const { rate, from_currency: fromCurrency, to_currency: toCurrency, effective_at: effectiveAt } = exchangeRate;
-
-  // Convert into NIO if rate is USD -> NIO
-  if (fromCurrency === CURRENCIES.USD && toCurrency === CURRENCIES.NIO) {
-    const usdConvertedToNioMinor = Math.round(totalUSDMinor * rate);
-    const combinedMinor = add(totalNIOMinor, usdConvertedToNioMinor);
-    return Object.freeze({
-      targetCurrency: CURRENCIES.NIO,
-      combinedMinor,
-      combinedFormatted: `C$${toMajorUnits(combinedMinor)}`,
-      rateLabel: `1 USD = ${rate.toFixed(2)} NIO`,
-      effectiveAt: effectiveAt || null,
-    });
-  }
-
-  // Convert into USD if rate is NIO -> USD
-  if (fromCurrency === CURRENCIES.NIO && toCurrency === CURRENCIES.USD) {
-    const nioConvertedToUsdMinor = Math.round(totalNIOMinor * rate);
-    const combinedMinor = add(totalUSDMinor, nioConvertedToUsdMinor);
-    return Object.freeze({
-      targetCurrency: CURRENCIES.USD,
-      combinedMinor,
-      combinedFormatted: `$${toMajorUnits(combinedMinor)}`,
-      rateLabel: `1 NIO = ${rate.toFixed(4)} USD`,
-      effectiveAt: effectiveAt || null,
-    });
-  }
-
   return null;
 }
 
@@ -140,6 +119,8 @@ export function computeConvertedTotal(totalUSDMinor, totalNIOMinor, exchangeRate
  * @param {object} [options]
  * @param {object} [options.summaryService=defaultSummaryService]
  * @param {object} [options.expenseRepository=defaultExpenseRepository]
+ * @param {object} [options.currencyService=defaultCurrencyService]
+ * @param {object} [options.settingsRepository=defaultAppSettingsRepository]
  * @param {string} [options.initialPeriod=PERIOD_TYPES.DAILY]
  * @param {Date|string} [options.initialDate]
  * @param {object|null} [options.activeExchangeRate=null]
@@ -148,6 +129,8 @@ export function computeConvertedTotal(totalUSDMinor, totalNIOMinor, exchangeRate
 export function useSummaryViewModel({
   summaryService = defaultSummaryService,
   expenseRepository = defaultExpenseRepository,
+  currencyService = defaultCurrencyService,
+  settingsRepository = defaultAppSettingsRepository,
   initialPeriod = PERIOD_TYPES.DAILY,
   initialDate = new Date(),
   activeExchangeRate = null,
@@ -170,6 +153,8 @@ export function useSummaryViewModel({
   });
   const [screenState, setScreenState] = useState(VIEW_STATES.LOADING);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [loadedExchangeRate, setLoadedExchangeRate] = useState(FALLBACK_EXCHANGE_RATE);
+  const [preferredCurrency, setPreferredCurrency] = useState(CURRENCIES.USD);
 
   const isMountedRef = useRef(true);
   const lifecycle = useOptionalAppLifecycle();
@@ -188,21 +173,50 @@ export function useSummaryViewModel({
    */
   const loadSummary = useCallback(async () => {
     try {
-      let result;
+      const ratePromise =
+        activeExchangeRate
+          ? Promise.resolve(activeExchangeRate)
+          : typeof currencyService?.getLatestRate === 'function'
+          ? currencyService.getLatestRate(CURRENCIES.USD, CURRENCIES.NIO).catch(() => null)
+          : Promise.resolve(null);
+
+      const prefPromise =
+        typeof settingsRepository?.getPreferredCurrency === 'function'
+          ? settingsRepository.getPreferredCurrency().catch(() => CURRENCIES.USD)
+          : Promise.resolve(CURRENCIES.USD);
+
+      let summaryPromise;
       if (activePeriod === PERIOD_TYPES.DAILY) {
-        result = await summaryService.getDailySummary(referenceDate);
+        summaryPromise = summaryService.getDailySummary(referenceDate);
       } else if (activePeriod === PERIOD_TYPES.WEEKLY) {
-        result = await summaryService.getWeeklySummary(referenceDate);
+        summaryPromise = summaryService.getWeeklySummary(referenceDate);
       } else if (activePeriod === PERIOD_TYPES.MONTHLY) {
-        result = await summaryService.getMonthlySummary(
+        summaryPromise = summaryService.getMonthlySummary(
           referenceDate.getFullYear(),
           referenceDate.getMonth() + 1
         );
       } else if (activePeriod === PERIOD_TYPES.YEARLY) {
-        result = await summaryService.getYearlySummary(referenceDate.getFullYear());
+        summaryPromise = summaryService.getYearlySummary(referenceDate.getFullYear());
+      } else {
+        summaryPromise = Promise.resolve(null);
       }
 
+      const [result, fetchedRate, savedCurrency] = await Promise.all([
+        summaryPromise,
+        ratePromise,
+        prefPromise,
+      ]);
+
       if (!isMountedRef.current) return;
+
+      if (fetchedRate && typeof fetchedRate.rate === 'number' && fetchedRate.rate > 0) {
+        setLoadedExchangeRate(fetchedRate);
+      } else {
+        setLoadedExchangeRate(FALLBACK_EXCHANGE_RATE);
+      }
+      setPreferredCurrency(
+        savedCurrency === CURRENCIES.NIO ? CURRENCIES.NIO : CURRENCIES.USD
+      );
 
       setErrorMessage(null);
       if (result) {
@@ -214,7 +228,7 @@ export function useSummaryViewModel({
       setErrorMessage(error?.message || 'Failed to calculate period summary.');
       setScreenState(VIEW_STATES.ERROR);
     }
-  }, [activePeriod, referenceDate, summaryService]);
+  }, [activePeriod, referenceDate, summaryService, activeExchangeRate, currencyService, settingsRepository]);
 
   // Recalculate immediately when activePeriod or referenceDate changes
   useEffect(() => {
@@ -308,14 +322,16 @@ export function useSummaryViewModel({
     [summary.totalNIOMajor, summary.totalNIOMinor]
   );
 
+  const effectiveExchangeRate = activeExchangeRate || loadedExchangeRate;
+
   const convertedSummary = useMemo(
     () =>
       computeConvertedTotal(
         summary.totalUSDMinor || 0,
         summary.totalNIOMinor || 0,
-        activeExchangeRate
+        effectiveExchangeRate
       ),
-    [summary.totalUSDMinor, summary.totalNIOMinor, activeExchangeRate]
+    [summary.totalUSDMinor, summary.totalNIOMinor, effectiveExchangeRate]
   );
 
   const categoryBreakdown = useMemo(
@@ -350,8 +366,49 @@ export function useSummaryViewModel({
       })
     );
 
-    return Object.freeze({ usdBars, nioBars });
-  }, [categoryBreakdown]);
+    const overallItems = categoryBreakdown
+      .map((c) => {
+        const usdMinor = Number.isInteger(c.totalUSDMinor) ? c.totalUSDMinor : 0;
+        const nioMinor = Number.isInteger(c.totalNIOMinor) ? c.totalNIOMinor : 0;
+        const combined = computeConvertedTotal(usdMinor, nioMinor, effectiveExchangeRate);
+        const isNioPrimary = preferredCurrency === CURRENCIES.NIO;
+
+        const amountMinor = isNioPrimary
+          ? combined?.totalNIOMinor ?? nioMinor
+          : combined?.totalUSDMinor ?? usdMinor;
+        const amountFormatted = isNioPrimary
+          ? combined?.totalNIOFormatted || `C$${toMajorUnits(nioMinor)}`
+          : combined?.totalUSDFormatted || `$${toMajorUnits(usdMinor)}`;
+        const altFormatted = isNioPrimary
+          ? combined?.totalUSDFormatted || `$${toMajorUnits(usdMinor)}`
+          : combined?.totalNIOFormatted || `C$${toMajorUnits(nioMinor)}`;
+
+        return {
+          categoryId: c.categoryId,
+          categoryName: c.categoryName,
+          amountMinor,
+          amountFormatted,
+          altFormatted,
+        };
+      })
+      .filter((c) => c.amountMinor > 0)
+      .sort((a, b) => b.amountMinor - a.amountMinor);
+
+    const maxOverallMinor = overallItems.reduce((max, c) => Math.max(max, c.amountMinor), 0);
+
+    const overallBars = overallItems.map((c) =>
+      Object.freeze({
+        categoryId: c.categoryId,
+        categoryName: c.categoryName,
+        amountMinor: c.amountMinor,
+        amountFormatted: c.amountFormatted,
+        altFormatted: c.altFormatted,
+        percent: maxOverallMinor > 0 ? Math.round((c.amountMinor / maxOverallMinor) * 100) : 0,
+      })
+    );
+
+    return Object.freeze({ usdBars, nioBars, overallBars });
+  }, [categoryBreakdown, effectiveExchangeRate, preferredCurrency]);
 
   return {
     activePeriod,
@@ -364,6 +421,7 @@ export function useSummaryViewModel({
     summary,
     usdFormatted,
     nioFormatted,
+    preferredCurrency,
     convertedSummary,
     categoryBreakdown,
     chartData,
